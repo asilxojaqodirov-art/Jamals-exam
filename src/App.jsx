@@ -153,9 +153,11 @@ export default function App() {
   const [locked, setLocked] = useState(false)
   const [timeLeft, setTimeLeft] = useState(20 * 60)
 
-  // Optional camera & mic state
-  const [camState, setCamState] = useState('NO CAM - NOT PENALIZED')
-  const [micState, setMicState] = useState('NO MIC - NOT PENALIZED')
+  // Mandatory Camera, Mic & Entire-Screen Share (Desktop)
+  const [camOk, setCamOk] = useState(false)
+  const [micOk, setMicOk] = useState(false)
+  const [screenOk, setScreenOk] = useState(false)
+  const [checkErr, setCheckErr] = useState('')
   const [micLevel, setMicLevel] = useState(0)
   const [fsOk, setFsOk] = useState(false)
   const [fsBlockedOverlay, setFsBlockedOverlay] = useState(false)
@@ -184,21 +186,24 @@ export default function App() {
   const stageRef = useRef('landing')
   const lastExitWarnRef = useRef(0)
 
-  // Media refs for optional cam/mic
   const camStreamRef = useRef(null)
   const micStreamRef = useRef(null)
+  const screenStreamRef = useRef(null)
   const videoRef = useRef(null)
+  const screenVideoRef = useRef(null)
   const micAnalyserRef = useRef(null)
   const micLevelRef = useRef(0)
-  const camStateRef = useRef(camState)
-  const micStateRef = useRef(micState)
+  const camOkRef = useRef(false)
+  const micOkRef = useRef(false)
+  const screenOkRef = useRef(false)
 
   useEffect(() => { answersRef.current = answers }, [answers])
   useEffect(() => { warningsRef.current = warnings }, [warnings])
   useEffect(() => { sessionRef.current = session }, [session])
   useEffect(() => { stageRef.current = stage }, [stage])
-  useEffect(() => { camStateRef.current = camState }, [camState])
-  useEffect(() => { micStateRef.current = micState }, [micState])
+  useEffect(() => { camOkRef.current = camOk }, [camOk])
+  useEffect(() => { micOkRef.current = micOk }, [micOk])
+  useEffect(() => { screenOkRef.current = screenOk }, [screenOk])
 
   const allGroups = useMemo(() => {
     const set = new Set([...DEFAULT_GROUPS, ...customGroups])
@@ -208,15 +213,16 @@ export default function App() {
   }, [customGroups, activeCodes, attempts])
 
   const stopMediaStreams = useCallback(() => {
-    if (camStreamRef.current) {
-      camStreamRef.current.getTracks().forEach((t) => t.stop())
-      camStreamRef.current = null
-    }
-    if (micStreamRef.current) {
-      micStreamRef.current.getTracks().forEach((t) => t.stop())
-      micStreamRef.current = null
-    }
+    [camStreamRef, micStreamRef, screenStreamRef].forEach((r) => {
+      if (r.current) {
+        r.current.getTracks().forEach((t) => t.stop())
+        r.current = null
+      }
+    })
     micAnalyserRef.current = null
+    setCamOk(false)
+    setMicOk(false)
+    setScreenOk(false)
   }, [])
 
   const loadAll = useCallback(async () => {
@@ -229,6 +235,7 @@ export default function App() {
       })
       return
     }
+
     try {
       const [exRes, codeRes, attRes, accRes] = await Promise.all([
         supabase.from('exams').select('*').order('id'),
@@ -258,7 +265,6 @@ export default function App() {
     loadAll()
   }, [loadAll])
 
-  // Auto-refresh Admin CCTV every 3s
   useEffect(() => {
     if (view !== 'admin') return
     const timer = setInterval(() => {
@@ -282,8 +288,11 @@ export default function App() {
 
   function buildDeviceInfo() {
     const dev = isMobileDevice() ? 'Phone' : 'Laptop'
-    const micTxt = micStateRef.current === 'MIC ON' ? `MIC:${micLevelRef.current}%` : micStateRef.current
-    return `${dev} | ${camStateRef.current} | ${micTxt}`
+    const camTxt = camOkRef.current ? 'CAM ON' : 'CAM OFF'
+    const micTxt = micOkRef.current ? `MIC:${micLevelRef.current}%` : 'MIC OFF'
+    const scrTxt = screenOkRef.current ? 'SCREEN ON' : isMobileDevice() ? 'MOBILE' : 'SCREEN OFF'
+    const multiMon = window.screen?.isExtended ? ' | MULTI-MONITOR' : ''
+    return `${dev} | ${camTxt} | ${micTxt} | ${scrTxt}${multiMon}`
   }
 
   // Real Jamals PASS/FAIL rule: English = (Reading + Writing) / 2 >= 60 AND Math >= 60 (no rounding)
@@ -346,7 +355,6 @@ export default function App() {
     loadAll()
   }, [loadAll, stopMediaStreams])
 
-  // Debounced warning handler (1.5s debounce for Alt+Tab / blur + visibilitychange)
   const triggerWarning = useCallback(async (reason, isExitEvent = false) => {
     if (stageRef.current !== 'exam' || finishedRef.current) return
     if (isExitEvent) {
@@ -398,15 +406,22 @@ export default function App() {
     }, 1000)
     return () => clearInterval(t)
   }, [stage, finishExam])
-  // Attach camera stream to hidden/mini video element during exam
+
+  // Attach webcam & screen streams to video elements
   useEffect(() => {
-    if (stage === 'exam' && videoRef.current && camStreamRef.current) {
-      videoRef.current.srcObject = camStreamRef.current
-      videoRef.current.play().catch(() => {})
+    if (stage === 'exam') {
+      if (videoRef.current && camStreamRef.current) {
+        videoRef.current.srcObject = camStreamRef.current
+        videoRef.current.play().catch(() => {})
+      }
+      if (screenVideoRef.current && screenStreamRef.current) {
+        screenVideoRef.current.srcObject = screenStreamRef.current
+        screenVideoRef.current.play().catch(() => {})
+      }
     }
   }, [stage])
 
-  // Live mic meter sampling every 500ms if mic is active
+  // Live mic meter sampling every 500ms
   useEffect(() => {
     if (stage !== 'exam' || !micAnalyserRef.current) return
     const analyser = micAnalyserRef.current
@@ -426,10 +441,10 @@ export default function App() {
     return () => clearInterval(t)
   }, [stage])
 
-  // Every 10s during exam: save answers + upload 320x240 JPEG snapshot to Supabase Storage cctv/{attempt_id}/latest.jpg
+  // Every 10s: save answers + upload webcam (latest.jpg) & screen (screen.jpg) to Supabase Storage cctv bucket
   useEffect(() => {
     if (stage !== 'exam') return
-    const uploadSnapshotAndSave = async () => {
+    const uploadSnapshots = async () => {
       const sess = sessionRef.current
       if (!supabase || !sess?.attemptId || sess.isTest) return
 
@@ -441,43 +456,58 @@ export default function App() {
           device_fingerprint: buildDeviceInfo(),
         })
         .eq('id', sess.attemptId)
-
-      if (camStreamRef.current && videoRef.current && videoRef.current.readyState >= 2) {
-        try {
-          const canvas = document.createElement('canvas')
-          canvas.width = 320
-          canvas.height = 240
-          const ctx = canvas.getContext('2d')
-          ctx.drawImage(videoRef.current, 0, 0, 320, 240)
-          const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.5))
-          if (blob) {
-            await supabase.storage
-              .from('cctv')
-              .upload(`${sess.attemptId}/latest.jpg`, blob, {
-                upsert: true,
-                contentType: 'image/jpeg',
-                cacheControl: '0',
-              })
-          }
-        } catch {
-          // ignore snapshot errors
+      const captureAndUpload = async (vidEl, w, h, q, filename) => {
+        if (!vidEl || vidEl.readyState < 2) return
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        canvas.getContext('2d').drawImage(vidEl, 0, 0, w, h)
+        const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', q))
+        if (blob) {
+          await supabase.storage
+            .from('cctv')
+            .upload(`${sess.attemptId}/${filename}`, blob, {
+              upsert: true,
+              contentType: 'image/jpeg',
+              cacheControl: '0',
+            })
         }
+      }
+
+      try {
+        if (camStreamRef.current) await captureAndUpload(videoRef.current, 320, 240, 0.5, 'latest.jpg')
+        if (screenStreamRef.current) await captureAndUpload(screenVideoRef.current, 640, 360, 0.45, 'screen.jpg')
+      } catch {
+        // ignore snapshot errors
       }
     }
 
-    uploadSnapshotAndSave()
-    const t = setInterval(uploadSnapshotAndSave, 10000)
+    uploadSnapshots()
+    const t = setInterval(uploadSnapshots, 10000)
     return () => clearInterval(t)
   }, [stage])
 
-  // Moving watermark every 25s
   useEffect(() => {
     if (stage !== 'exam') return
     const t = setInterval(() => setWmPos((p) => (p + 1) % 4), 25000)
     return () => clearInterval(t)
   }, [stage])
 
-  // Proctoring listeners during exam (Alt+Tab = 1 warning per exit; Desktop fullscreen exit = lock overlay + warning; Mobile = warning only)
+  // Multi-tab / duplicate-session detection via BroadcastChannel
+  useEffect(() => {
+    if (stage !== 'exam' || typeof BroadcastChannel === 'undefined') return
+    const ch = new BroadcastChannel('jamals_exam_lock')
+    const tabId = Math.random().toString(36).slice(2)
+    ch.postMessage({ type: 'OPENED', tabId, code: sessionRef.current?.code })
+    ch.onmessage = (e) => {
+      if (e.data?.tabId !== tabId) {
+        triggerWarning('SECOND TAB / DUPLICATE SESSION', true)
+      }
+    }
+    return () => ch.close()
+  }, [stage, triggerWarning])
+
+  // Proctoring listeners during exam
   useEffect(() => {
     if (stage !== 'exam') return
     const mobile = isMobileDevice()
@@ -497,9 +527,14 @@ export default function App() {
     }
     const onKey = (e) => {
       const k = e.key.toLowerCase()
-      if (k === 'printscreen' || ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'p', 's'].includes(k))) {
+      if (
+        k === 'printscreen' ||
+        k === 'f12' ||
+        ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'p', 's', 'u'].includes(k)) ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(k))
+      ) {
         e.preventDefault()
-        triggerWarning('SHORTCUT / SCREENSHOT BLOCKED')
+        triggerWarning('SHORTCUT / DEVTOOLS BLOCKED')
       }
     }
     document.addEventListener('visibilitychange', onVis)
@@ -538,32 +573,84 @@ export default function App() {
     return () => document.removeEventListener('keydown', onNavKey)
   }, [stage, curIdx, locked, fsBlockedOverlay])
 
-  async function requestOptionalCamera() {
+  // Mandatory Camera + Mic request
+  async function requestMandatoryCamAndMic() {
+    setCheckErr('')
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } })
-      camStreamRef.current = s
-      setCamState('CAM ON')
-    } catch {
-      setCamState('NO CAM - NOT PENALIZED')
-    }
-  }
+      const s = await navigator.mediaDevices.getUserMedia({
+        video: { width: 320, height: 240 },
+        audio: true,
+      })
+      const vTracks = s.getVideoTracks()
+      const aTracks = s.getAudioTracks()
+      if (!vTracks.length || !aTracks.length) {
+        setCheckErr('Kamera va mikrofonning ikkalasi ham yoqilgan bo‘lishi shart.')
+        return
+      }
+      camStreamRef.current = new MediaStream(vTracks)
+      micStreamRef.current = new MediaStream(aTracks)
 
-  async function requestOptionalMic() {
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: true })
-      micStreamRef.current = s
+      vTracks[0].onended = () => {
+        setCamOk(false)
+        if (stageRef.current === 'exam') triggerWarning('CAMERA DISCONNECTED')
+      }
+      aTracks[0].onended = () => {
+        setMicOk(false)
+        if (stageRef.current === 'exam') triggerWarning('MICROPHONE DISCONNECTED')
+      }
+
       const AudioCtx = window.AudioContext || window.webkitAudioContext
       if (AudioCtx) {
         const ctx = new AudioCtx()
-        const src = ctx.createMediaStreamSource(s)
+        const src = ctx.createMediaStreamSource(micStreamRef.current)
         const analyser = ctx.createAnalyser()
         analyser.fftSize = 256
         src.connect(analyser)
         micAnalyserRef.current = analyser
       }
-      setMicState('MIC ON')
-    } catch {
-      setMicState('NO MIC - NOT PENALIZED')
+
+      setCamOk(true)
+      setMicOk(true)
+    } catch (e) {
+      setCamOk(false)
+      setMicOk(false)
+      setCheckErr(`Kamera va mikrofon majburiy! Ruxsat bering (${e.message}).`)
+    }
+  }
+
+  // Mandatory Entire-Screen Share on Desktop
+  async function requestMandatoryScreenShare() {
+    setCheckErr('')
+    if (isMobileDevice()) {
+      setScreenOk(true)
+      return
+    }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setCheckErr('Brauzeringiz ekran ulashishni (Screen Share) qo‘llab-quvvatlamaydi. Chrome yoki Brave ishlating.')
+      return
+    }
+    try {
+      const s = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: 'monitor' },
+        audio: false,
+      })
+      const track = s.getVideoTracks()[0]
+      const settings = track.getSettings ? track.getSettings() : {}
+      if (settings.displaySurface && settings.displaySurface !== 'monitor') {
+        s.getTracks().forEach((t) => t.stop())
+        setScreenOk(false)
+        setCheckErr('Faqat bitta tab/oyna emas — "Entire Screen" (Butun ekran) ni tanlashingiz shart!')
+        return
+      }
+      track.onended = () => {
+        setScreenOk(false)
+        if (stageRef.current === 'exam') triggerWarning('SCREEN SHARE STOPPED')
+      }
+      screenStreamRef.current = s
+      setScreenOk(true)
+    } catch (e) {
+      setScreenOk(false)
+      setCheckErr(`Ekran ulashish (Entire Screen) majburiy! (${e.message})`)
     }
   }
 
@@ -588,7 +675,6 @@ export default function App() {
         setStErr(`Supabase xatosi: ${fmtErr(error)}`)
         return
       }
-
       if (!found) {
         const { data: burnedCheck, error: checkErr } = await supabase
           .from('exam_codes')
@@ -723,11 +809,10 @@ export default function App() {
     setTestMode(false)
     setStCode('')
     setStErr('')
+    setCheckErr('')
     setAnswers({})
     setWarnings([])
     setFsBlockedOverlay(false)
-    setCamState('NO CAM - NOT PENALIZED')
-    setMicState('NO MIC - NOT PENALIZED')
     finishedRef.current = false
   }
 
@@ -831,7 +916,6 @@ export default function App() {
     const sanitized = /^[=+\-@]/.test(s) ? `'${s}` : s
     return `"${sanitized}"`
   }
-
   function copyAttemptsCsv() {
     const header = ['Student', 'Group', 'Exam', 'Code', 'Status', 'Result', 'English%', 'Math%', 'Warnings', 'Started']
     const rows = filteredAttempts.map((a) => [
@@ -851,11 +935,12 @@ export default function App() {
     setBanner({ type: 'ok', text: 'CSV buferga nusxalandi.' })
   }
 
-  function getSnapshotUrl(attemptId) {
+  function getSnapshotUrl(attemptId, file) {
     if (!supabase || !attemptId) return ''
-    const { data } = supabase.storage.from('cctv').getPublicUrl(`${attemptId}/latest.jpg`)
+    const { data } = supabase.storage.from('cctv').getPublicUrl(`${attemptId}/${file}`)
     return `${data.publicUrl}?t=${cctvTick}`
   }
+
   function renderPassFailBadge(a) {
     if (a.status === 'in_progress') return <span className="chip chip-amber">IN PROGRESS</span>
     if ((a.status || '').includes('FAIL')) return <span className="chip chip-red">FAIL</span>
@@ -897,6 +982,9 @@ export default function App() {
 
   const mm = String(Math.floor(timeLeft / 60)).padStart(2, '0')
   const ss = String(timeLeft % 60).padStart(2, '0')
+
+  const mobileDevice = isMobileDevice()
+  const readyForRules = camOk && micOk && (mobileDevice || screenOk)
 
   return (
     <div className="app-shell">
@@ -1201,7 +1289,7 @@ export default function App() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: 20 }}>CCTV — Jonli Nazorat (har 3s yangilanadi)</h2>
-                  <p className="mut" style={{ margin: '2px 0 0' }}>Kamera rasmlari (10s), mikrofon holati, ogohlantirishlar va PASS/FAIL.</p>
+                  <p className="mut" style={{ margin: '2px 0 0' }}>Kamera + Ekran rasmlari (10s), mikrofon %, ogohlantirishlar va PASS/FAIL.</p>
                 </div>
                 <button className="btn btn-ghost btn-sm" onClick={loadAll}>Yangilash / Refresh CCTV</button>
               </div>
@@ -1225,7 +1313,6 @@ export default function App() {
                   filteredAttempts.map((a) => {
                     const warnLen = Array.isArray(a.warnings) ? a.warnings.length : 0
                     const ansLen = a.answers && typeof a.answers === 'object' ? Object.keys(a.answers).length : 0
-                    const hasCam = (a.device_fingerprint || '').includes('CAM ON')
                     return (
                       <button
                         key={a.id}
@@ -1245,20 +1332,24 @@ export default function App() {
                           {a.group_name} · <span className="mono">{a.code}</span> · {a.exam_id}
                         </div>
 
-                        {hasCam ? (
-                          <div style={{ marginTop: 8, borderRadius: 8, overflow: 'hidden', background: '#0F1815', border: '1px solid var(--line)', height: 110, display: 'grid', placeItems: 'center' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 8 }}>
+                          <div style={{ borderRadius: 8, overflow: 'hidden', background: '#0F1815', border: '1px solid var(--line)', height: 90, display: 'grid', placeItems: 'center' }}>
                             <img
-                              src={getSnapshotUrl(a.id)}
-                              alt={a.student_name}
+                              src={getSnapshotUrl(a.id, 'latest.jpg')}
+                              alt="Cam"
                               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                               onError={(e) => { e.currentTarget.style.display = 'none' }}
                             />
                           </div>
-                        ) : (
-                          <div className="mut" style={{ fontSize: 11, marginTop: 8, padding: '6px 8px', background: '#0F1815', borderRadius: 6 }}>
-                            NO CAM - NOT PENALIZED
+                          <div style={{ borderRadius: 8, overflow: 'hidden', background: '#0F1815', border: '1px solid var(--line)', height: 90, display: 'grid', placeItems: 'center' }}>
+                            <img
+                              src={getSnapshotUrl(a.id, 'screen.jpg')}
+                              alt="Screen"
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              onError={(e) => { e.currentTarget.style.display = 'none' }}
+                            />
                           </div>
-                        )}
+                        </div>
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: 12 }}>
                           <span>Javoblar: <b>{ansLen}/10</b></span>
@@ -1285,7 +1376,21 @@ export default function App() {
                     Guruh: {selectedAttempt.group_name} · Imtihon: {selectedAttempt.exam_id} · Holat: {selectedAttempt.status} · {renderPassFailBadge(selectedAttempt)}
                   </div>
                   <div className="mut" style={{ marginTop: 4 }}>
-                    Qurilma / Cam / Mic: {selectedAttempt.device_fingerprint || '—'}
+                    Qurilma / Cam / Mic / Screen: {selectedAttempt.device_fingerprint || '—'}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginTop: 12 }}>
+                    <img
+                      src={getSnapshotUrl(selectedAttempt.id, 'latest.jpg')}
+                      alt="Webcam"
+                      style={{ width: '100%', borderRadius: 8, border: '1px solid var(--line)' }}
+                      onError={(e) => { e.currentTarget.style.display = 'none' }}
+                    />
+                    <img
+                      src={getSnapshotUrl(selectedAttempt.id, 'screen.jpg')}
+                      alt="Screen"
+                      style={{ width: '100%', borderRadius: 8, border: '1px solid var(--line)' }}
+                      onError={(e) => { e.currentTarget.style.display = 'none' }}
+                    />
                   </div>
                   <div style={{ marginTop: 10 }}>
                     <b style={{ fontSize: 13 }}>Ogohlantirishlar:</b>
@@ -1303,7 +1408,6 @@ export default function App() {
               )}
             </section>
           )}
-
           {adminTab === 'results' && (
             <section className="card" style={{ marginTop: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
@@ -1532,55 +1636,67 @@ export default function App() {
           {stage === 'check' && session && (
             <main className="container-mid">
               <div className="card">
-                <h1 className="serif" style={{ fontSize: 28, margin: 0 }}>Qurilma Tekshiruvi</h1>
+                <h1 className="serif" style={{ fontSize: 28, margin: 0 }}>Majburiy Nazorat Tekshiruvi</h1>
                 <p className="mut" style={{ margin: '4px 0 16px' }}>
                   {session.name} · {session.group} · <span className="mono">{session.code}</span>
                 </p>
 
                 <div style={{ display: 'grid', gap: 8 }}>
-                  <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Qurilma</span>
-                    <b>{isMobileDevice() ? 'Phone' : 'Laptop / Desktop'}</b>
+                  <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>1. Kamera va Mikrofon (Majburiy)</span>
+                    <span className={`chip ${camOk && micOk ? 'chip-green' : 'chip-red'}`}>
+                      {camOk && micOk ? 'TAYYOR ✓' : 'RUXSAT KERAK'}
+                    </span>
                   </div>
-                  <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Kamera (ixtiyoriy)</span>
-                    <span>{camState}</span>
-                  </div>
-                  <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Mikrofon (ixtiyoriy)</span>
-                    <span>{micState}</span>
+                  {!mobileDevice && (
+                    <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>2. Butun Ekran Ulashish / Entire Screen (Majburiy)</span>
+                      <span className={`chip ${screenOk ? 'chip-green' : 'chip-red'}`}>
+                        {screenOk ? 'TAYYOR ✓' : 'ULASHILMAGAN'}
+                      </span>
+                    </div>
+                  )}
+                  <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>3. Bir nechta monitor</span>
+                    <span className={`chip ${window.screen?.isExtended ? 'chip-red' : 'chip-green'}`}>
+                      {window.screen?.isExtended ? 'ANIQLANDI (LOG QILINADI)' : '1 MONITOR ✓'}
+                    </span>
                   </div>
                 </div>
 
-                <p className="mut" style={{ marginTop: 10 }}>
-                  Kamera va mikrofon ixtiyoriy — yo‘q bo‘lsa jarima yo‘q, imtihonga kirish cheklanmaydi.
-                </p>
+                {checkErr && <div className="alert alert-error" style={{ marginTop: 12 }}>{checkErr}</div>}
 
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-                  <button className="btn btn-ghost btn-sm" onClick={requestOptionalCamera}>
-                    Kamera tekshiruvi (ixtiyoriy)
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+                  <button className="btn btn-ghost" onClick={requestMandatoryCamAndMic}>
+                    {camOk && micOk ? 'Kamera + Mikrofon ✓' : '1. Kamera + Mikrofonni yoqish'}
                   </button>
-                  <button className="btn btn-ghost btn-sm" onClick={requestOptionalMic}>
-                    Mikrofon tekshiruvi (ixtiyoriy)
-                  </button>
+                  {!mobileDevice && (
+                    <button className="btn btn-ghost" onClick={requestMandatoryScreenShare}>
+                      {screenOk ? 'Entire Screen ✓' : '2. Butun ekranni ulashish'}
+                    </button>
+                  )}
                 </div>
 
-                <button className="btn btn-full" style={{ marginTop: 18 }} onClick={() => setStage('rules')}>
-                  Qoidalarga o‘tish →
+                <button
+                  className="btn btn-full"
+                  style={{ marginTop: 18 }}
+                  disabled={!readyForRules}
+                  onClick={() => setStage('rules')}
+                >
+                  {readyForRules ? 'Qoidalarga o‘tish →' : 'Boshlash uchun barcha ruxsatlarni bering'}
                 </button>
               </div>
             </main>
           )}
-
           {stage === 'rules' && session && (
             <main className="container-mid">
               <div className="card">
                 <h1 className="serif" style={{ fontSize: 28, margin: 0 }}>Imtihon Qoidalari</h1>
                 <ul className="mut" style={{ marginTop: 14, paddingLeft: 20, display: 'grid', gap: 8 }}>
-                  <li><b style={{ color: '#fff' }}>3 ta ogohlantirish = avtomatik topshirish (FAIL).</b> Alt+Tab / yorliq almashtirish, to‘liq ekrandan chiqish, nusxalash, o‘ng tugma va PrintScreen qayd etiladi.</li>
+                  <li><b style={{ color: '#fff' }}>3 ta ogohlantirish = avtomatik topshirish (FAIL).</b> Alt+Tab, oyna/desktop almashtirish, ikkinchi tab, to‘liq ekrandan chiqish, kamera/ekran o‘chirish va nusxalash qayd etiladi.</li>
+                  <li>Kamera va butun ekran rasmlari har 10 soniyada ustoz CCTV paneliga yuboriladi.</li>
                   <li>Kompyuterda to‘liq ekrandan chiqilsa, qaytib kirmaguncha savollar bloklanadi.</li>
                   <li>Savollar va javob variantlari har bir o‘quvchi uchun tasodifiy tartibda beriladi.</li>
-                  <li>Klaviatura: <span className="mono">1-4</span> tanlash, <span className="mono">← →</span> savollar orasida o‘tish.</li>
                   <li>Natija va to‘g‘ri javoblar o‘quvchiga ko‘rsatilmaydi — faqat ustoz ko‘radi.</li>
                 </ul>
                 <button className="btn btn-full" style={{ marginTop: 18 }} onClick={enterFullscreenAndBegin}>
@@ -1593,6 +1709,7 @@ export default function App() {
           {stage === 'exam' && session?.built && (
             <main className="container" style={{ userSelect: 'none' }}>
               <video ref={videoRef} muted playsInline style={{ display: 'none' }} />
+              <video ref={screenVideoRef} muted playsInline style={{ display: 'none' }} />
 
               {flashReason && (
                 <div className="warn-overlay">
@@ -1606,7 +1723,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Desktop Mandatory Fullscreen Lock Overlay */}
               {fsBlockedOverlay && !flashReason && (
                 <div className="modal-backdrop" style={{ zIndex: 58, backdropFilter: 'blur(8px)' }}>
                   <div className="card" style={{ maxWidth: 440, width: '100%', textAlign: 'center', borderColor: 'var(--red)' }}>
@@ -1638,8 +1754,11 @@ export default function App() {
                   Savol {curIdx + 1}/{session.built.length} · {session.name} · {session.group}
                 </div>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span className="chip">{camState}</span>
-                  <span className="chip">{micState === 'MIC ON' ? `MIC: ${micLevel}%` : micState}</span>
+                  <span className={`chip ${camOk ? 'chip-green' : 'chip-red'}`}>{camOk ? 'CAM ON' : 'CAM OFF'}</span>
+                  <span className={`chip ${micOk ? 'chip-green' : 'chip-red'}`}>{micOk ? `MIC: ${micLevel}%` : 'MIC OFF'}</span>
+                  {!mobileDevice && (
+                    <span className={`chip ${screenOk ? 'chip-green' : 'chip-red'}`}>{screenOk ? 'SCREEN ON' : 'SCREEN OFF'}</span>
+                  )}
                   <span className={`chip ${warnings.length ? 'chip-red' : 'chip-green'}`}>
                     Ogohlantirish: {warnings.length}/3
                   </span>
