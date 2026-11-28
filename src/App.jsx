@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { createClient } from '@supabase/supabase-js'
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision'
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim()
 const supabaseKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim()
@@ -155,8 +156,11 @@ export default function App() {
 
   // Mandatory Camera, Mic & Entire-Screen Share (Desktop)
   const [camOk, setCamOk] = useState(false)
+  const [faceVerified, setFaceVerified] = useState(false)
+  const [faceCheckMsg, setFaceCheckMsg] = useState('Kamera yoqilmagan')
   const [micOk, setMicOk] = useState(false)
   const [screenOk, setScreenOk] = useState(false)
+  const checkVideoRef = useRef(null)
   const [checkErr, setCheckErr] = useState('')
   const [micLevel, setMicLevel] = useState(0)
   const [fsOk, setFsOk] = useState(false)
@@ -709,8 +713,8 @@ export default function App() {
       }
     }
 
-    const initTimer = setTimeout(uploadSnapshots, 1500)
-    const t = setInterval(uploadSnapshots, 10000)
+    const initTimer = setTimeout(uploadSnapshots, 1200)
+    const t = setInterval(uploadSnapshots, 3000)
     return () => { clearTimeout(initTimer); clearInterval(t) }
   }, [stage])
 
@@ -799,6 +803,92 @@ export default function App() {
     document.addEventListener('keydown', onNavKey)
     return () => document.removeEventListener('keydown', onNavKey)
   }, [stage, curIdx, locked, fsBlockedOverlay])
+
+  // AI Face Verification on Device Check screen (rejects blocked/shuttered/lock-icon cameras)
+  useEffect(() => {
+    if (stage !== 'check' || !camOk || !camStreamRef.current) return
+    if (checkVideoRef.current) {
+      checkVideoRef.current.srcObject = camStreamRef.current
+      checkVideoRef.current.play().catch(() => {})
+    }
+
+    let cancelled = false
+    let landmarker = null
+    let timer = null
+
+    async function startFaceCheck() {
+      setFaceCheckMsg('AI yuzni tekshirmoqda...')
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        )
+        landmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO',
+          numFaces: 2,
+        })
+      } catch {
+        // Fallback: if WASM fails, verify non-blank live video variance
+        landmarker = null
+      }
+
+      if (cancelled) return
+
+      timer = setInterval(() => {
+        const vid = checkVideoRef.current
+        if (!vid || vid.readyState < 2) return
+
+        if (landmarker) {
+          const res = landmarker.detectForVideo(vid, performance.now())
+          const count = res?.faceLandmarks?.length || 0
+          if (count === 1) {
+            setFaceVerified(true)
+            setFaceCheckMsg('Yuz aniqlandi ✓')
+          } else if (count > 1) {
+            setFaceVerified(false)
+            setFaceCheckMsg('Kamerada 1 dan ortiq odam ko‘rinyapti! Faqat o‘zingiz bo‘ling.')
+          } else {
+            setFaceVerified(false)
+            setFaceCheckMsg('Yuz topilmadi! Kamera yopiq/qulflangan bo‘lishi mumkin — yuzingizni ko‘rsating.')
+          }
+        } else {
+          // Pixel variance check to block flat/shuttered/lock-icon cameras
+          const c = document.createElement('canvas')
+          c.width = 64
+          c.height = 48
+          const ctx = c.getContext('2d')
+          ctx.drawImage(vid, 0, 0, 64, 48)
+          const d = ctx.getImageData(0, 0, 64, 48).data
+          let sum = 0, sq = 0, n = d.length / 4
+          for (let i = 0; i < d.length; i += 4) {
+            const lum = (d[i] + d[i + 1] + d[i + 2]) / 3
+            sum += lum
+            sq += lum * lum
+          }
+          const mean = sum / n
+          const std = Math.sqrt(Math.max(0, sq / n - mean * mean))
+          if (mean > 25 && std > 18) {
+            setFaceVerified(true)
+            setFaceCheckMsg('Kamera tasviri tasdiqlandi ✓')
+          } else {
+            setFaceVerified(false)
+            setFaceCheckMsg('Kamera qorong‘i yoki yopiq — ochib yuzingizni ko‘rsating.')
+          }
+        }
+      }, 450)
+    }
+
+    startFaceCheck()
+    return () => {
+      cancelled = true
+      if (timer) clearInterval(timer)
+      if (landmarker) landmarker.close?.()
+    }
+  }, [stage, camOk])
 
   // Mandatory Camera + Mic request
   async function requestMandatoryCamAndMic() {
@@ -1213,7 +1303,7 @@ export default function App() {
   const ss = String(timeLeft % 60).padStart(2, '0')
 
   const mobileDevice = isMobileDevice()
-  const readyForRules = camOk && micOk && (mobileDevice || screenOk)
+  const readyForRules = camOk && faceVerified && micOk && (mobileDevice || screenOk)
 
   return (
     <div className="app-shell">
@@ -1598,6 +1688,7 @@ export default function App() {
                   })
                 )}
               </div>
+
               {selectedAttempt && (
                 <div className="subcard" style={{ marginTop: 16, borderColor: 'var(--green)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
@@ -1913,11 +2004,28 @@ export default function App() {
 
                 <div style={{ display: 'grid', gap: 8 }}>
                   <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span>1. Kamera va Mikrofon (Majburiy)</span>
-                    <span className={`chip ${camOk && micOk ? 'chip-green' : 'chip-red'}`}>
-                      {camOk && micOk ? 'TAYYOR ✓' : 'RUXSAT KERAK'}
+                    <span>1. Kamera, AI Yuz Tekshiruvi va Mikrofon (Majburiy)</span>
+                    <span className={`chip ${camOk && faceVerified && micOk ? 'chip-green' : 'chip-red'}`}>
+                      {camOk && faceVerified && micOk ? 'YUZ + MIC TAYYOR ✓' : camOk ? faceCheckMsg : 'RUXSAT KERAK'}
                     </span>
                   </div>
+                  {camOk && (
+                    <div className="subcard" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                      <video
+                        ref={checkVideoRef}
+                        autoPlay
+                        muted
+                        playsInline
+                        style={{ width: 180, height: 135, borderRadius: 10, objectFit: 'cover', border: `2px solid ${faceVerified ? 'var(--green)' : 'var(--red)'}`, background: '#0F1815' }}
+                      />
+                      <div style={{ flex: 1, minWidth: 180 }}>
+                        <b style={{ color: faceVerified ? 'var(--green)' : '#FF9497' }}>{faceCheckMsg}</b>
+                        <p className="mut" style={{ margin: '6px 0 0', fontSize: 12 }}>
+                          Kamerangizda qulf belgisi yoki qora ekran bo‘lsa, AI ruxsat bermaydi. Yuzingiz aniq ko‘rinishi shart.
+                        </p>
+                      </div>
+                    </div>
+                  )}
                   {!mobileDevice && (
                     <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span>2. Butun Ekran Ulashish / Entire Screen (Majburiy)</span>
@@ -2223,4 +2331,4 @@ export default function App() {
       )}
     </div>
   )
-                                              }
+                      }
