@@ -178,6 +178,14 @@ export default function App() {
   const [selectedAttempt, setSelectedAttempt] = useState(null)
   const [adminBusy, setAdminBusy] = useState(false)
   const [cctvTick, setCctvTick] = useState(Date.now())
+  const [rtcStatus, setRtcStatus] = useState('idle') // 'idle' | 'connecting' | 'live' | 'error'
+  const [rtcMuted, setRtcMuted] = useState(true)
+
+  const adminCamVideoRef = useRef(null)
+  const adminScreenVideoRef = useRef(null)
+  const adminAudioRef = useRef(null)
+  const adminPcRef = useRef(null)
+  const adminRtcChanRef = useRef(null)
 
   const answersRef = useRef({})
   const warningsRef = useRef([])
@@ -265,12 +273,37 @@ export default function App() {
     loadAll()
   }, [loadAll])
 
+  // Zero-delay Supabase Realtime WebSocket for Admin + 15s fallback sync
   useEffect(() => {
-    if (view !== 'admin') return
-    const timer = setInterval(() => {
+    if (view !== 'admin' || !supabase) return
+    const ch = supabase
+      .channel('admin-realtime-all')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attempts' }, (payload) => {
+        if (payload.eventType === 'INSERT' && payload.new) {
+          setAttempts((prev) => [payload.new, ...prev.filter((a) => a.id !== payload.new.id)])
+        } else if (payload.eventType === 'UPDATE' && payload.new) {
+          setAttempts((prev) => prev.map((a) => (a.id === payload.new.id ? payload.new : a)))
+          setSelectedAttempt((prev) => (prev && prev.id === payload.new.id ? payload.new : prev))
+        } else if (payload.eventType === 'DELETE' && payload.old) {
+          setAttempts((prev) => prev.filter((a) => a.id !== payload.old.id))
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'exam_codes' }, () => {
+        loadAll()
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'accommodations' }, () => {
+        loadAll()
+      })
+      .subscribe()
+
+    const fallbackTimer = setInterval(() => {
       loadAll()
-    }, 3000)
-    return () => clearInterval(timer)
+    }, 15000)
+
+    return () => {
+      clearInterval(fallbackTimer)
+      supabase.removeChannel(ch)
+    }
   }, [view, loadAll])
 
   function buildRandomizedQuestions() {
@@ -392,6 +425,199 @@ export default function App() {
   }, [finishExam])
 
   // Exam timer
+  // Student WebRTC broadcaster (0-delay live Cam + Mic + Entire Screen via Supabase Realtime Broadcast)
+  useEffect(() => {
+    if (stage !== 'exam' || !supabase || !session?.attemptId || session.isTest) return
+    const attemptId = session.attemptId
+    const peers = new Map()
+    const pendingIce = new Map()
+
+    const ch = supabase.channel(`rtc:${attemptId}`)
+    ch.on('broadcast', { event: 'signal' }, async ({ payload }) => {
+      if (!payload || payload.from === 'student') return
+      const viewerId = payload.viewerId
+      if (!viewerId) return
+
+      if (payload.type === 'WATCH_REQUEST') {
+        if (peers.has(viewerId)) {
+          peers.get(viewerId).close()
+          peers.delete(viewerId)
+        }
+        const pc = new RTCPeerConnection({
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+          ],
+        })
+        peers.set(viewerId, pc)
+        pendingIce.set(viewerId, [])
+
+        const camTrack = camStreamRef.current?.getVideoTracks()[0]
+        const micTrack = micStreamRef.current?.getAudioTracks()[0]
+        const scrTrack = screenStreamRef.current?.getVideoTracks()[0]
+        if (camTrack) pc.addTrack(camTrack, camStreamRef.current)
+        if (micTrack) pc.addTrack(micTrack, micStreamRef.current)
+        if (scrTrack) pc.addTrack(scrTrack, screenStreamRef.current)
+
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate) {
+            ch.send({
+              type: 'broadcast',
+              event: 'signal',
+              payload: { from: 'student', viewerId, type: 'ICE', candidate: ev.candidate },
+            })
+          }
+        }
+
+        const offer = await pc.createOffer()
+        await pc.setLocalDescription(offer)
+        ch.send({
+          type: 'broadcast',
+          event: 'signal',
+          payload: {
+            from: 'student',
+            viewerId,
+            type: 'OFFER',
+            sdp: offer,
+            camTrackId: camTrack?.id || null,
+            scrTrackId: scrTrack?.id || null,
+          },
+        })
+      } else if (payload.type === 'ANSWER') {
+        const pc = peers.get(viewerId)
+        if (pc && payload.sdp) {
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp))
+          const queued = pendingIce.get(viewerId) || []
+          for (const cand of queued) {
+            await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {})
+          }
+          pendingIce.set(viewerId, [])
+        }
+      } else if (payload.type === 'ICE' && payload.candidate) {
+        const pc = peers.get(viewerId)
+        if (pc && pc.remoteDescription) {
+          await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {})
+        } else if (pendingIce.has(viewerId)) {
+          pendingIce.get(viewerId).push(payload.candidate)
+        }
+      }
+    }).subscribe()
+
+    return () => {
+      peers.forEach((pc) => pc.close())
+      peers.clear()
+      supabase.removeChannel(ch)
+    }
+  }, [stage, session?.attemptId, session?.isTest])
+
+  // Admin WebRTC receiver when inspecting an active (in_progress) student in CCTV
+  useEffect(() => {
+    if (adminPcRef.current) {
+      adminPcRef.current.close()
+      adminPcRef.current = null
+    }
+    if (adminRtcChanRef.current && supabase) {
+      supabase.removeChannel(adminRtcChanRef.current)
+      adminRtcChanRef.current = null
+    }
+    if (view !== 'admin' || adminTab !== 'cctv' || !selectedAttempt || selectedAttempt.status !== 'in_progress' || !supabase) {
+      setRtcStatus('idle')
+      return
+    }
+
+    setRtcStatus('connecting')
+    const viewerId = Math.random().toString(36).slice(2)
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+      ],
+    })
+    adminPcRef.current = pc
+
+    let trackMeta = { camTrackId: null, scrTrackId: null }
+    let videoCount = 0
+    const pendingIce = []
+
+    pc.ontrack = (ev) => {
+      const track = ev.track
+      const stream = ev.streams?.[0] || new MediaStream([track])
+      if (track.kind === 'audio') {
+        if (adminAudioRef.current) {
+          adminAudioRef.current.srcObject = stream
+          adminAudioRef.current.play().catch(() => {})
+        }
+      } else if (track.kind === 'video') {
+        const isScreen =
+          (trackMeta.scrTrackId && track.id === trackMeta.scrTrackId) ||
+          (!trackMeta.camTrackId && videoCount > 0)
+        videoCount++
+        const target = isScreen ? adminScreenVideoRef.current : adminCamVideoRef.current
+        if (target) {
+          target.srcObject = new MediaStream([track])
+          target.play().catch(() => {})
+        }
+        setRtcStatus('live')
+      }
+    }
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') setRtcStatus('live')
+      else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') setRtcStatus('error')
+    }
+
+    const ch = supabase.channel(`rtc:${selectedAttempt.id}`)
+    adminRtcChanRef.current = ch
+
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        ch.send({
+          type: 'broadcast',
+          event: 'signal',
+          payload: { from: 'admin', viewerId, type: 'ICE', candidate: ev.candidate },
+        })
+      }
+    }
+
+    ch.on('broadcast', { event: 'signal' }, async ({ payload }) => {
+      if (!payload || payload.from !== 'student' || payload.viewerId !== viewerId) return
+      if (payload.type === 'OFFER' && payload.sdp) {
+        trackMeta = { camTrackId: payload.camTrackId, scrTrackId: payload.scrTrackId }
+        await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp))
+        for (const cand of pendingIce) {
+          await pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {})
+        }
+        pendingIce.length = 0
+        const ans = await pc.createAnswer()
+        await pc.setLocalDescription(ans)
+        ch.send({
+          type: 'broadcast',
+          event: 'signal',
+          payload: { from: 'admin', viewerId, type: 'ANSWER', sdp: ans },
+        })
+      } else if (payload.type === 'ICE' && payload.candidate) {
+        if (pc.remoteDescription) {
+          await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {})
+        } else {
+          pendingIce.push(payload.candidate)
+        }
+      }
+    }).subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        ch.send({
+          type: 'broadcast',
+          event: 'signal',
+          payload: { from: 'admin', viewerId, type: 'WATCH_REQUEST' },
+        })
+      }
+    })
+
+    return () => {
+      pc.close()
+      supabase.removeChannel(ch)
+    }
+  }, [view, adminTab, selectedAttempt?.id, selectedAttempt?.status])
+
   useEffect(() => {
     if (stage !== 'exam') return
     const t = setInterval(() => {
@@ -1372,12 +1598,25 @@ export default function App() {
                   })
                 )}
               </div>
-
               {selectedAttempt && (
                 <div className="subcard" style={{ marginTop: 16, borderColor: 'var(--green)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <b>{selectedAttempt.student_name} — To‘liq Log ({selectedAttempt.code})</b>
-                    <button className="btn btn-ghost btn-sm" onClick={() => setSelectedAttempt(null)}>Yopish</button>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <b>{selectedAttempt.student_name} — To‘liq Log ({selectedAttempt.code})</b>
+                      {selectedAttempt.status === 'in_progress' && (
+                        <span className={`chip ${rtcStatus === 'live' ? 'chip-green' : rtcStatus === 'connecting' ? 'chip-amber' : 'chip-red'}`}>
+                          {rtcStatus === 'live' ? '● JONLI VIDEO (0ms WebRTC)' : rtcStatus === 'connecting' ? 'WebRTC ulanmoqda...' : 'Snapshot rejimi'}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      {selectedAttempt.status === 'in_progress' && (
+                        <button className="btn btn-ghost btn-sm" onClick={() => setRtcMuted((m) => !m)}>
+                          {rtcMuted ? '🔇 Ovozni yoqish' : '🔊 Ovoz yoqilgan'}
+                        </button>
+                      )}
+                      <button className="btn btn-ghost btn-sm" onClick={() => setSelectedAttempt(null)}>Yopish</button>
+                    </div>
                   </div>
                   <div className="mut" style={{ marginTop: 6 }}>
                     Guruh: {selectedAttempt.group_name} · Imtihon: {selectedAttempt.exam_id} · Holat: {selectedAttempt.status} · {renderPassFailBadge(selectedAttempt)}
@@ -1385,6 +1624,27 @@ export default function App() {
                   <div className="mut" style={{ marginTop: 4 }}>
                     Qurilma / Cam / Mic / Screen: {selectedAttempt.device_fingerprint || '—'}
                   </div>
+
+                  {selectedAttempt.status === 'in_progress' && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginTop: 12 }}>
+                      <video
+                        ref={adminCamVideoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        style={{ width: '100%', borderRadius: 8, border: '1px solid var(--green)', background: '#0F1815', minHeight: 140, objectFit: 'cover' }}
+                      />
+                      <video
+                        ref={adminScreenVideoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        style={{ width: '100%', borderRadius: 8, border: '1px solid var(--green)', background: '#0F1815', minHeight: 140, objectFit: 'contain' }}
+                      />
+                      <audio ref={adminAudioRef} autoPlay muted={rtcMuted} style={{ display: 'none' }} />
+                    </div>
+                  )}
+
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10, marginTop: 12 }}>
                     <img
                       src={getSnapshotUrl(selectedAttempt.id, 'latest.jpg')}
@@ -1598,6 +1858,7 @@ export default function App() {
                 )}
 
                 {stErr && <div className="alert alert-error" style={{ marginTop: 14 }}>{stErr}</div>}
+
                 <button className="btn btn-full" style={{ marginTop: 16 }} disabled={stBusy} onClick={validateStudentCode}>
                   {stBusy ? 'Tekshirilmoqda...' : 'Kodni tekshirish / Boshlash'}
                 </button>
@@ -1962,4 +2223,4 @@ export default function App() {
       )}
     </div>
   )
-                  }
+                                              }
