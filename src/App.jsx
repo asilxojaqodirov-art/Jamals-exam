@@ -27,18 +27,18 @@ const FALLBACK_EXAMS = [
   { id: 'advanced-mid', title: 'Advanced Mid', level: 'ADVANCED', reading_count: 30, writing_count: 30, math_count: 20, duration_min: 150, is_enabled: false },
 ]
 
-// 10-question sample bank (Math + English Reading/Writing)
+// 10-question sample bank (Reading + Writing + Math)
 const BANK = [
   { id: 1, sec: 'Math', topic: 'Linear Equations', q: 'If 3x + 7 = 22, what is the value of x?', opts: ['3', '5', '7', '15'], a: 1 },
   { id: 2, sec: 'Math', topic: 'Percentages', q: 'What is 15% of 200?', opts: ['20', '25', '30', '35'], a: 2 },
   { id: 3, sec: 'Math', topic: 'Geometry', q: 'A rectangle has length 9 and width 4. What is its perimeter?', opts: ['13', '26', '36', '18'], a: 1 },
   { id: 4, sec: 'Math', topic: 'Algebra', q: 'If 2(x - 3) = 14, what is x?', opts: ['7', '8', '10', '11'], a: 2 },
   { id: 5, sec: 'Math', topic: 'Ratios', q: 'A car travels 180 km in 3 hours at constant speed. How far will it travel in 5 hours?', opts: ['240 km', '270 km', '300 km', '360 km'], a: 2 },
-  { id: 6, sec: 'English', topic: 'Grammar', q: 'Choose the correct verb: "Neither the teacher nor the students ___ ready."', opts: ['is', 'are', 'was', 'be'], a: 1 },
-  { id: 7, sec: 'English', topic: 'Vocabulary', q: 'Which word is closest in meaning to "ephemeral"?', opts: ['Permanent', 'Short-lived', 'Ancient', 'Complex'], a: 1 },
-  { id: 8, sec: 'English', topic: 'Reading', passage: 'Urban streets lined with mature trees consistently record lower afternoon surface temperatures than treeless streets, reducing cooling energy demand in nearby buildings.', q: 'According to the passage, what is one effect of tree-lined urban streets?', opts: ['They increase traffic speed', 'They lower afternoon surface temperatures', 'They raise cooling energy demand', 'They eliminate street noise'], a: 1 },
-  { id: 9, sec: 'English', topic: 'Transitions', q: '"The bus arrived twenty minutes late. ___, Mara missed the start of her first lecture."', opts: ['For example', 'Consequently', 'On the contrary', 'Meanwhile'], a: 1 },
-  { id: 10, sec: 'English', topic: 'Grammar', q: 'Select the clearest sentence:', opts: ['She has wrote three essays today.', 'She has written three essays today.', 'She writing three essays today.', 'She have written three essays today.'], a: 1 },
+  { id: 6, sec: 'Writing', topic: 'Grammar', q: 'Choose the correct verb: "Neither the teacher nor the students ___ ready."', opts: ['is', 'are', 'was', 'be'], a: 1 },
+  { id: 7, sec: 'Reading', topic: 'Vocabulary', q: 'Which word is closest in meaning to "ephemeral"?', opts: ['Permanent', 'Short-lived', 'Ancient', 'Complex'], a: 1 },
+  { id: 8, sec: 'Reading', topic: 'Main Idea', passage: 'Urban streets lined with mature trees consistently record lower afternoon surface temperatures than treeless streets, reducing cooling energy demand in nearby buildings.', q: 'According to the passage, what is one effect of tree-lined urban streets?', opts: ['They increase traffic speed', 'They lower afternoon surface temperatures', 'They raise cooling energy demand', 'They eliminate street noise'], a: 1 },
+  { id: 9, sec: 'Writing', topic: 'Transitions', q: '"The bus arrived twenty minutes late. ___, Mara missed the start of her first lecture."', opts: ['For example', 'Consequently', 'On the contrary', 'Meanwhile'], a: 1 },
+  { id: 10, sec: 'Writing', topic: 'Grammar', q: 'Select the clearest sentence:', opts: ['She has wrote three essays today.', 'She has written three essays today.', 'She writing three essays today.', 'She have written three essays today.'], a: 1 },
 ]
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -64,6 +64,10 @@ function fmtErr(err) {
   if (err.details) parts.push(err.details)
   if (err.hint) parts.push(`hint: ${err.hint}`)
   return parts.join(' | ')
+}
+
+function isMobileDevice() {
+  return /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
 }
 
 function playBeep() {
@@ -116,23 +120,20 @@ function Logo() {
 }
 
 export default function App() {
-  // Navigation & Auth
-  const [view, setView] = useState('student') // 'student' | 'login' | 'admin'
+  const [view, setView] = useState('student')
   const [adminUser, setAdminUser] = useState(null)
   const [loginUser, setLoginUser] = useState('')
   const [loginPass, setLoginPass] = useState('')
   const [loginErr, setLoginErr] = useState('')
 
-  // Connection & Shared Supabase Data
   const [dbStatus, setDbStatus] = useState({ ok: false, checking: true, error: '', activeCount: 0 })
   const [exams, setExams] = useState(FALLBACK_EXAMS)
   const [customGroups, setCustomGroups] = useState([])
   const [activeCodes, setActiveCodes] = useState([])
   const [attempts, setAttempts] = useState([])
   const [accommodations, setAccommodations] = useState([])
-  const [banner, setBanner] = useState(null) // { type: 'ok' | 'err', text: string }
+  const [banner, setBanner] = useState(null)
 
-  // Student Entry State
   const [stGroup, setStGroup] = useState('TEST-1')
   const [stName, setStName] = useState('')
   const [stCode, setStCode] = useState('')
@@ -141,10 +142,9 @@ export default function App() {
   const [stBusy, setStBusy] = useState(false)
   const [stErr, setStErr] = useState('')
 
-  // Student Exam Flow State
-  const [stage, setStage] = useState('landing') // 'landing' | 'validated' | 'check' | 'rules' | 'exam' | 'done'
+  const [stage, setStage] = useState('landing')
   const [testMode, setTestMode] = useState(false)
-  const [session, setSession] = useState(null) // { attemptId, code, name, group, exam, built, startedAt }
+  const [session, setSession] = useState(null)
   const [curIdx, setCurIdx] = useState(0)
   const [answers, setAnswers] = useState({})
   const [flagged, setFlagged] = useState({})
@@ -152,15 +152,18 @@ export default function App() {
   const [flashReason, setFlashReason] = useState('')
   const [locked, setLocked] = useState(false)
   const [timeLeft, setTimeLeft] = useState(20 * 60)
-  const [camState, setCamState] = useState('Not checked')
-  const [micState, setMicState] = useState('Not checked')
+
+  // Optional camera & mic state
+  const [camState, setCamState] = useState('NO CAM - NOT PENALIZED')
+  const [micState, setMicState] = useState('NO MIC - NOT PENALIZED')
+  const [micLevel, setMicLevel] = useState(0)
   const [fsOk, setFsOk] = useState(false)
+  const [fsBlockedOverlay, setFsBlockedOverlay] = useState(false)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
   const [submittedAt, setSubmittedAt] = useState('')
   const [wmPos, setWmPos] = useState(0)
 
-  // Admin Panel State
-  const [adminTab, setAdminTab] = useState('codes') // 'codes' | 'cctv' | 'results' | 'accommodations' | 'test'
+  const [adminTab, setAdminTab] = useState('codes')
   const [selExamId, setSelExamId] = useState('pre-sat-mid')
   const [selGroup, setSelGroup] = useState('TEST-1')
   const [newGroupInput, setNewGroupInput] = useState('')
@@ -172,20 +175,31 @@ export default function App() {
   const [cctvGroupFilter, setCctvGroupFilter] = useState('all')
   const [selectedAttempt, setSelectedAttempt] = useState(null)
   const [adminBusy, setAdminBusy] = useState(false)
+  const [cctvTick, setCctvTick] = useState(Date.now())
 
-  // Refs for timers/listeners
   const answersRef = useRef({})
   const warningsRef = useRef([])
   const sessionRef = useRef(null)
   const finishedRef = useRef(false)
   const stageRef = useRef('landing')
+  const lastExitWarnRef = useRef(0)
+
+  // Media refs for optional cam/mic
+  const camStreamRef = useRef(null)
+  const micStreamRef = useRef(null)
+  const videoRef = useRef(null)
+  const micAnalyserRef = useRef(null)
+  const micLevelRef = useRef(0)
+  const camStateRef = useRef(camState)
+  const micStateRef = useRef(micState)
 
   useEffect(() => { answersRef.current = answers }, [answers])
   useEffect(() => { warningsRef.current = warnings }, [warnings])
   useEffect(() => { sessionRef.current = session }, [session])
   useEffect(() => { stageRef.current = stage }, [stage])
+  useEffect(() => { camStateRef.current = camState }, [camState])
+  useEffect(() => { micStateRef.current = micState }, [micState])
 
-  // Merged list of all groups
   const allGroups = useMemo(() => {
     const set = new Set([...DEFAULT_GROUPS, ...customGroups])
     activeCodes.forEach((c) => { if (c.group_name) set.add(c.group_name) })
@@ -193,7 +207,18 @@ export default function App() {
     return Array.from(set)
   }, [customGroups, activeCodes, attempts])
 
-  // Load everything from Supabase
+  const stopMediaStreams = useCallback(() => {
+    if (camStreamRef.current) {
+      camStreamRef.current.getTracks().forEach((t) => t.stop())
+      camStreamRef.current = null
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop())
+      micStreamRef.current = null
+    }
+    micAnalyserRef.current = null
+  }, [])
+
   const loadAll = useCallback(async () => {
     if (!supabase) {
       setDbStatus({
@@ -204,7 +229,6 @@ export default function App() {
       })
       return
     }
-
     try {
       const [exRes, codeRes, attRes, accRes] = await Promise.all([
         supabase.from('exams').select('*').order('id'),
@@ -223,6 +247,7 @@ export default function App() {
       setActiveCodes(codeRes.data || [])
       setAttempts(attRes.data || [])
       setAccommodations(accRes.data || [])
+      setCctvTick(Date.now())
       setDbStatus({ ok: true, checking: false, error: '', activeCount: (codeRes.data || []).length })
     } catch (e) {
       setDbStatus({ ok: false, checking: false, error: e.message || String(e), activeCount: 0 })
@@ -233,15 +258,15 @@ export default function App() {
     loadAll()
   }, [loadAll])
 
-  // Auto-refresh CCTV / live data every 3 seconds when not actively taking an exam
+  // Auto-refresh Admin CCTV every 3s
   useEffect(() => {
-    if (stage === 'exam') return
+    if (view !== 'admin') return
     const timer = setInterval(() => {
       loadAll()
     }, 3000)
     return () => clearInterval(timer)
-  }, [stage, loadAll])
-  // Build randomized exam questions + randomized options
+  }, [view, loadAll])
+
   function buildRandomizedQuestions() {
     const qOrder = shuffleArr(BANK)
     return qOrder.map((q) => {
@@ -255,7 +280,13 @@ export default function App() {
     })
   }
 
-  // Finish / Submit exam
+  function buildDeviceInfo() {
+    const dev = isMobileDevice() ? 'Phone' : 'Laptop'
+    const micTxt = micStateRef.current === 'MIC ON' ? `MIC:${micLevelRef.current}%` : micStateRef.current
+    return `${dev} | ${camStateRef.current} | ${micTxt}`
+  }
+
+  // Real Jamals PASS/FAIL rule: English = (Reading + Writing) / 2 >= 60 AND Math >= 60 (no rounding)
   const finishExam = useCallback(async (autoFail = false) => {
     if (finishedRef.current || !sessionRef.current) return
     finishedRef.current = true
@@ -263,21 +294,30 @@ export default function App() {
     const ans = answersRef.current
     const warns = warningsRef.current
 
-    let engOk = 0, engTot = 0, mathOk = 0, mathTot = 0
+    let readOk = 0, readTot = 0
+    let writeOk = 0, writeTot = 0
+    let mathOk = 0, mathTot = 0
+
     sess.built.forEach((q, idx) => {
       const isRight = ans[idx] === q.correctIdx
-      if (q.sec === 'Math') {
+      if (q.sec === 'Reading') {
+        readTot++
+        if (isRight) readOk++
+      } else if (q.sec === 'Writing') {
+        writeTot++
+        if (isRight) writeOk++
+      } else {
         mathTot++
         if (isRight) mathOk++
-      } else {
-        engTot++
-        if (isRight) engOk++
       }
     })
 
-    const engPct = engTot ? Math.round((engOk / engTot) * 100) : 0
-    const mathPct = mathTot ? Math.round((mathOk / mathTot) * 100) : 0
-    const overallPct = Math.round(((engOk + mathOk) / sess.built.length) * 100)
+    const readingPct = readTot ? (readOk / readTot) * 100 : 0
+    const writingPct = writeTot ? (writeOk / writeTot) * 100 : 0
+    const englishPct = (readingPct + writingPct) / 2
+    const mathPct = mathTot ? (mathOk / mathTot) * 100 : 0
+
+    const passed = !autoFail && englishPct >= 60 && mathPct >= 60
     const status = autoFail ? 'AUTO-SUBMIT FAIL (3 warnings)' : 'SUBMITTED'
 
     if (supabase && sess.attemptId && !sess.isTest) {
@@ -288,24 +328,33 @@ export default function App() {
           submitted_at: new Date().toISOString(),
           answers: ans,
           warnings: warns,
-          english_pct: engPct,
-          math_pct: mathPct,
-          passed: !autoFail && overallPct >= 60,
+          english_pct: Number(englishPct.toFixed(2)),
+          math_pct: Number(mathPct.toFixed(2)),
+          passed,
+          device_fingerprint: buildDeviceInfo(),
         })
         .eq('id', sess.attemptId)
     }
 
+    stopMediaStreams()
+    setFsBlockedOverlay(false)
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(() => {})
     }
     setSubmittedAt(new Date().toLocaleString())
     setStage('done')
     loadAll()
-  }, [loadAll])
+  }, [loadAll, stopMediaStreams])
 
-  // Anti-cheat warning handler
-  const triggerWarning = useCallback(async (reason) => {
+  // Debounced warning handler (1.5s debounce for Alt+Tab / blur + visibilitychange)
+  const triggerWarning = useCallback(async (reason, isExitEvent = false) => {
     if (stageRef.current !== 'exam' || finishedRef.current) return
+    if (isExitEvent) {
+      const now = Date.now()
+      if (now - lastExitWarnRef.current < 1500) return
+      lastExitWarnRef.current = now
+    }
+
     const entry = { reason, at: new Date().toLocaleTimeString() }
     const next = [...warningsRef.current, entry]
     warningsRef.current = next
@@ -324,6 +373,7 @@ export default function App() {
           warnings: next,
           answers: answersRef.current,
           status: next.length >= 3 ? 'AUTO-SUBMIT FAIL (3 warnings)' : 'in_progress',
+          passed: next.length >= 3 ? false : null,
         })
         .eq('id', sess.attemptId)
     }
@@ -348,19 +398,75 @@ export default function App() {
     }, 1000)
     return () => clearInterval(t)
   }, [stage, finishExam])
+  // Attach camera stream to hidden/mini video element during exam
+  useEffect(() => {
+    if (stage === 'exam' && videoRef.current && camStreamRef.current) {
+      videoRef.current.srcObject = camStreamRef.current
+      videoRef.current.play().catch(() => {})
+    }
+  }, [stage])
 
-  // Periodic auto-save every 10s during exam
+  // Live mic meter sampling every 500ms if mic is active
+  useEffect(() => {
+    if (stage !== 'exam' || !micAnalyserRef.current) return
+    const analyser = micAnalyserRef.current
+    const data = new Uint8Array(analyser.fftSize)
+    const t = setInterval(() => {
+      analyser.getByteTimeDomainData(data)
+      let sum = 0
+      for (let i = 0; i < data.length; i++) {
+        const v = (data[i] - 128) / 128
+        sum += v * v
+      }
+      const rms = Math.sqrt(sum / data.length)
+      const pct = Math.min(100, Math.round(rms * 260))
+      micLevelRef.current = pct
+      setMicLevel(pct)
+    }, 500)
+    return () => clearInterval(t)
+  }, [stage])
+
+  // Every 10s during exam: save answers + upload 320x240 JPEG snapshot to Supabase Storage cctv/{attempt_id}/latest.jpg
   useEffect(() => {
     if (stage !== 'exam') return
-    const t = setInterval(async () => {
+    const uploadSnapshotAndSave = async () => {
       const sess = sessionRef.current
-      if (supabase && sess?.attemptId && !sess.isTest) {
-        await supabase
-          .from('attempts')
-          .update({ answers: answersRef.current, warnings: warningsRef.current })
-          .eq('id', sess.attemptId)
+      if (!supabase || !sess?.attemptId || sess.isTest) return
+
+      await supabase
+        .from('attempts')
+        .update({
+          answers: answersRef.current,
+          warnings: warningsRef.current,
+          device_fingerprint: buildDeviceInfo(),
+        })
+        .eq('id', sess.attemptId)
+
+      if (camStreamRef.current && videoRef.current && videoRef.current.readyState >= 2) {
+        try {
+          const canvas = document.createElement('canvas')
+          canvas.width = 320
+          canvas.height = 240
+          const ctx = canvas.getContext('2d')
+          ctx.drawImage(videoRef.current, 0, 0, 320, 240)
+          const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.5))
+          if (blob) {
+            await supabase.storage
+              .from('cctv')
+              .upload(`${sess.attemptId}/latest.jpg`, blob, {
+                upsert: true,
+                contentType: 'image/jpeg',
+                cacheControl: '0',
+              })
+          }
+        } catch {
+          // ignore snapshot errors
+        }
       }
-    }, 10000)
+    }
+
+    uploadSnapshotAndSave()
+    const t = setInterval(uploadSnapshotAndSave, 10000)
     return () => clearInterval(t)
   }, [stage])
 
@@ -371,16 +477,23 @@ export default function App() {
     return () => clearInterval(t)
   }, [stage])
 
-  // Proctoring listeners during exam
+  // Proctoring listeners during exam (Alt+Tab = 1 warning per exit; Desktop fullscreen exit = lock overlay + warning; Mobile = warning only)
   useEffect(() => {
     if (stage !== 'exam') return
-    const onVis = () => { if (document.hidden) triggerWarning('TAB SWITCH') }
-    const onBlur = () => { triggerWarning('WINDOW BLUR') }
+    const mobile = isMobileDevice()
+    const onVis = () => { if (document.hidden) triggerWarning('TAB SWITCH / ALT+TAB', true) }
+    const onBlur = () => { triggerWarning('WINDOW BLUR / ALT+TAB', true) }
     const onCtx = (e) => { e.preventDefault(); triggerWarning('RIGHT-CLICK BLOCKED') }
     const onCopy = (e) => { e.preventDefault(); triggerWarning('COPY / PASTE BLOCKED') }
     const onFs = () => {
-      if (document.fullscreenElement) setFsOk(true)
-      else triggerWarning('FULLSCREEN EXIT')
+      if (document.fullscreenElement) {
+        setFsOk(true)
+        setFsBlockedOverlay(false)
+      } else {
+        setFsOk(false)
+        if (!mobile) setFsBlockedOverlay(true)
+        triggerWarning('FULLSCREEN EXIT', true)
+      }
     }
     const onKey = (e) => {
       const k = e.key.toLowerCase()
@@ -409,9 +522,8 @@ export default function App() {
     }
   }, [stage, triggerWarning])
 
-  // Keyboard navigation during exam (1-4, arrows)
   useEffect(() => {
-    if (stage !== 'exam' || locked) return
+    if (stage !== 'exam' || locked || fsBlockedOverlay) return
     const onNavKey = (e) => {
       if (['1', '2', '3', '4'].includes(e.key)) {
         const idx = Number(e.key) - 1
@@ -424,9 +536,37 @@ export default function App() {
     }
     document.addEventListener('keydown', onNavKey)
     return () => document.removeEventListener('keydown', onNavKey)
-  }, [stage, curIdx, locked])
+  }, [stage, curIdx, locked, fsBlockedOverlay])
 
-  // Student Step 1: Validate code in Supabase (do NOT burn yet until they click Start)
+  async function requestOptionalCamera() {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } })
+      camStreamRef.current = s
+      setCamState('CAM ON')
+    } catch {
+      setCamState('NO CAM - NOT PENALIZED')
+    }
+  }
+
+  async function requestOptionalMic() {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true })
+      micStreamRef.current = s
+      const AudioCtx = window.AudioContext || window.webkitAudioContext
+      if (AudioCtx) {
+        const ctx = new AudioCtx()
+        const src = ctx.createMediaStreamSource(s)
+        const analyser = ctx.createAnalyser()
+        analyser.fftSize = 256
+        src.connect(analyser)
+        micAnalyserRef.current = analyser
+      }
+      setMicState('MIC ON')
+    } catch {
+      setMicState('NO MIC - NOT PENALIZED')
+    }
+  }
+
   async function validateStudentCode() {
     setStErr('')
     const nm = stName.trim()
@@ -471,18 +611,6 @@ export default function App() {
         return
       }
 
-      if (wantAccom) {
-        const { error: accErr } = await supabase.from('accommodations').insert({
-          student_name: nm,
-          reason: accomReason.trim() || "Imtiyoz so'raldi",
-          status: 'pending',
-        })
-        if (accErr) {
-          setStErr(`Imtiyoz yuborishda xato: ${fmtErr(accErr)}`)
-          return
-        }
-      }
-
       const matchedExam = exams.find((e) => e.id === found.exam_id) || exams[0]
       setSession({
         attemptId: null,
@@ -498,7 +626,7 @@ export default function App() {
       setStBusy(false)
     }
   }
-  // Student Step 2: Burn code + insert attempt in Supabase + proceed to device check
+
   async function burnAndPrepareExam() {
     if (!session) return
     setStErr('')
@@ -517,18 +645,31 @@ export default function App() {
         return
       }
 
-      const { error: burnErr } = await supabase
+      const { data: burnedRow, error: burnErr } = await supabase
         .from('exam_codes')
         .update({ is_burned: true })
         .eq('code', session.code)
         .eq('is_burned', false)
+        .select()
+        .maybeSingle()
 
       if (burnErr) {
         setStErr(`Kodni band qilishda xato: ${fmtErr(burnErr)}`)
         return
       }
+      if (!burnedRow) {
+        setStErr(`Kod (${session.code}) allaqachon ishlatilgan.`)
+        return
+      }
 
-      const deviceFp = `${/Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'Phone' : 'Laptop'} · ${navigator.platform || 'Web'}`
+      if (wantAccom) {
+        await supabase.from('accommodations').insert({
+          student_name: session.name,
+          reason: accomReason.trim() || "Imtiyoz so'raldi",
+          status: 'pending',
+        })
+      }
+
       const { data: ins, error: attErr } = await supabase
         .from('attempts')
         .insert({
@@ -536,7 +677,7 @@ export default function App() {
           student_name: session.name,
           group_name: session.group,
           exam_id: session.exam.id,
-          device_fingerprint: deviceFp,
+          device_fingerprint: buildDeviceInfo(),
           status: 'in_progress',
           warnings: [],
           answers: {},
@@ -567,13 +708,16 @@ export default function App() {
     try {
       await document.documentElement.requestFullscreen()
       setFsOk(true)
+      setFsBlockedOverlay(false)
     } catch {
       setFsOk(false)
+      if (!isMobileDevice()) setFsBlockedOverlay(true)
     }
     setStage('exam')
   }
 
   function resetToLanding() {
+    stopMediaStreams()
     setStage('landing')
     setSession(null)
     setTestMode(false)
@@ -581,10 +725,12 @@ export default function App() {
     setStErr('')
     setAnswers({})
     setWarnings([])
+    setFsBlockedOverlay(false)
+    setCamState('NO CAM - NOT PENALIZED')
+    setMicState('NO MIC - NOT PENALIZED')
     finishedRef.current = false
   }
 
-  // Admin Actions
   function handleStaffLogin(e) {
     e?.preventDefault()
     setLoginErr('')
@@ -680,25 +826,48 @@ export default function App() {
     setBanner({ type: 'ok', text: `${label || 'Nusxalandi'}: ${text}` })
   }
 
+  function safeCsvCell(val) {
+    const s = String(val ?? '').replace(/"/g, '""')
+    const sanitized = /^[=+\-@]/.test(s) ? `'${s}` : s
+    return `"${sanitized}"`
+  }
+
   function copyAttemptsCsv() {
-    const header = ['Student', 'Group', 'Exam', 'Code', 'Status', 'English%', 'Math%', 'Warnings', 'Started']
+    const header = ['Student', 'Group', 'Exam', 'Code', 'Status', 'Result', 'English%', 'Math%', 'Warnings', 'Started']
     const rows = filteredAttempts.map((a) => [
-      `"${(a.student_name || '').replace(/"/g, '""')}"`,
-      `"${a.group_name || ''}"`,
-      a.exam_id || '',
-      a.code || '',
-      a.status || '',
+      safeCsvCell(a.student_name),
+      safeCsvCell(a.group_name),
+      safeCsvCell(a.exam_id),
+      safeCsvCell(a.code),
+      safeCsvCell(a.status),
+      safeCsvCell(a.status === 'in_progress' ? 'IN PROGRESS' : a.passed ? 'PASS' : 'FAIL'),
       a.english_pct ?? '',
       a.math_pct ?? '',
       Array.isArray(a.warnings) ? a.warnings.length : 0,
-      a.started_at || '',
+      safeCsvCell(a.started_at),
     ])
     const csv = [header.join(','), ...rows.map((r) => r.join(','))].join('\n')
     navigator.clipboard?.writeText(csv).catch(() => {})
     setBanner({ type: 'ok', text: 'CSV buferga nusxalandi.' })
   }
 
-  // Filtered Admin Data
+  function getSnapshotUrl(attemptId) {
+    if (!supabase || !attemptId) return ''
+    const { data } = supabase.storage.from('cctv').getPublicUrl(`${attemptId}/latest.jpg`)
+    return `${data.publicUrl}?t=${cctvTick}`
+  }
+  function renderPassFailBadge(a) {
+    if (a.status === 'in_progress') return <span className="chip chip-amber">IN PROGRESS</span>
+    if ((a.status || '').includes('FAIL')) return <span className="chip chip-red">FAIL</span>
+    if (a.passed === true) return <span className="chip chip-green">PASS</span>
+    if (a.passed === false) return <span className="chip chip-red">FAIL</span>
+    const eng = Number(a.english_pct ?? 0)
+    const mth = Number(a.math_pct ?? 0)
+    return eng >= 60 && mth >= 60
+      ? <span className="chip chip-green">PASS</span>
+      : <span className="chip chip-red">FAIL</span>
+  }
+
   const filteredActiveCodes = useMemo(() => {
     return activeCodes.filter((c) => {
       const okE = codeFilterExam === 'all' || c.exam_id === codeFilterExam
@@ -722,15 +891,15 @@ export default function App() {
   }, [attempts, cctvSearch, cctvExamFilter, cctvGroupFilter])
 
   const inProgressCount = attempts.filter((a) => a.status === 'in_progress').length
-  const submittedCount = attempts.filter((a) => a.status === 'SUBMITTED').length
-  const failedCount = attempts.filter((a) => (a.status || '').includes('FAIL')).length
+  const passedCount = attempts.filter((a) => a.status === 'SUBMITTED' && a.passed === true).length
+  const failedCount = attempts.filter((a) => a.status !== 'in_progress' && a.passed === false).length
   const pendingAccCount = accommodations.filter((a) => a.status === 'pending').length
 
   const mm = String(Math.floor(timeLeft / 60)).padStart(2, '0')
   const ss = String(timeLeft % 60).padStart(2, '0')
+
   return (
     <div className="app-shell">
-      {/* Top Bar */}
       <header className="topbar">
         <div className="topbar-inner">
           <button
@@ -768,7 +937,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Connection Error Debug Bar (visible if Supabase fails) */}
       {!dbStatus.checking && !dbStatus.ok && (
         <div className="container" style={{ paddingBottom: 0 }}>
           <div className="alert alert-error">
@@ -780,7 +948,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Global Toast Banner */}
       {banner && (
         <div className="container" style={{ paddingBottom: 0 }}>
           <div className={`alert ${banner.type === 'err' ? 'alert-error' : 'alert-ok'}`}>
@@ -795,7 +962,7 @@ export default function App() {
         </div>
       )}
 
-      {/* ==================== STAFF LOGIN VIEW ==================== */}
+      {/* STAFF LOGIN */}
       {view === 'login' && (
         <main className="container-narrow">
           <form className="card" onSubmit={handleStaffLogin}>
@@ -821,7 +988,7 @@ export default function App() {
         </main>
       )}
 
-      {/* ==================== ADMIN PANEL VIEW ==================== */}
+      {/* ADMIN PANEL */}
       {view === 'admin' && adminUser && (
         <main className="container">
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
@@ -841,7 +1008,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* KPI Bar */}
           <div className="kpi-grid">
             <div className="kpi">
               <div className="kpi-label">Faol kodlar</div>
@@ -852,16 +1018,15 @@ export default function App() {
               <div className="kpi-val">{inProgressCount}</div>
             </div>
             <div className="kpi">
-              <div className="kpi-label">Topshirilgan</div>
-              <div className="kpi-val">{submittedCount}</div>
+              <div className="kpi-label">PASS (≥60% Eng & Math)</div>
+              <div className="kpi-val" style={{ color: 'var(--green)' }}>{passedCount}</div>
             </div>
             <div className="kpi">
-              <div className="kpi-label">3x Ogohlantirish (Fail)</div>
+              <div className="kpi-label">FAIL</div>
               <div className="kpi-val" style={{ color: failedCount ? 'var(--red)' : '#fff' }}>{failedCount}</div>
             </div>
           </div>
 
-          {/* Admin Tabs */}
           <div className="tabs" style={{ marginTop: 16 }}>
             {[
               ['codes', 'Kodlar & Guruhlar'],
@@ -880,10 +1045,8 @@ export default function App() {
             ))}
           </div>
 
-          {/* TAB 1: CODES & GROUPS */}
           {adminTab === 'codes' && (
             <div className="grid-admin">
-              {/* Left: Exam Selector + Group Manager */}
               <section className="card">
                 <h2 style={{ fontSize: 17, margin: '0 0 10px' }}>1. Imtihonni tanlang</h2>
                 <div style={{ display: 'grid', gap: 8 }}>
@@ -946,7 +1109,6 @@ export default function App() {
                 </div>
               </section>
 
-              {/* Right: Real-Time Generator + Live Active Codes */}
               <section className="card">
                 <h2 style={{ fontSize: 18, margin: 0 }}>2. Real-time kod generatori</h2>
                 <p className="mut" style={{ margin: '4px 0 14px' }}>
@@ -973,6 +1135,7 @@ export default function App() {
                   <button className="btn" disabled={adminBusy} onClick={() => generateCodesBatch(5)}>+5 Kod yaratish</button>
                   <button className="btn" disabled={adminBusy} onClick={() => generateCodesBatch(10)}>+10 Kod yaratish</button>
                 </div>
+
                 {justGenerated.length > 0 && (
                   <div className="subcard" style={{ marginTop: 14, borderColor: 'var(--green)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -991,7 +1154,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Active Codes Filter & List */}
                 <div style={{ borderTop: '1px solid var(--line)', marginTop: 20, paddingTop: 16 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                     <h3 style={{ margin: 0, fontSize: 16 }}>Faol kodlar (Supabase: {filteredActiveCodes.length})</h3>
@@ -1034,13 +1196,12 @@ export default function App() {
             </div>
           )}
 
-          {/* TAB 2: CCTV */}
           {adminTab === 'cctv' && (
             <section className="card" style={{ marginTop: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: 20 }}>CCTV — Jonli Nazorat (har 3s yangilanadi)</h2>
-                  <p className="mut" style={{ margin: '2px 0 0' }}>O‘quvchilarning real vaqtdagi holati va ogohlantirishlari.</p>
+                  <p className="mut" style={{ margin: '2px 0 0' }}>Kamera rasmlari (10s), mikrofon holati, ogohlantirishlar va PASS/FAIL.</p>
                 </div>
                 <button className="btn btn-ghost btn-sm" onClick={loadAll}>Yangilash / Refresh CCTV</button>
               </div>
@@ -1064,8 +1225,7 @@ export default function App() {
                   filteredAttempts.map((a) => {
                     const warnLen = Array.isArray(a.warnings) ? a.warnings.length : 0
                     const ansLen = a.answers && typeof a.answers === 'object' ? Object.keys(a.answers).length : 0
-                    const isFail = (a.status || '').includes('FAIL')
-                    const isDone = a.status === 'SUBMITTED'
+                    const hasCam = (a.device_fingerprint || '').includes('CAM ON')
                     return (
                       <button
                         key={a.id}
@@ -1079,13 +1239,27 @@ export default function App() {
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                           <b style={{ fontSize: 15, color: '#fff' }}>{a.student_name}</b>
-                          <span className={`chip ${isFail ? 'chip-red' : isDone ? 'chip-green' : 'chip-amber'}`}>
-                            {a.status}
-                          </span>
+                          {renderPassFailBadge(a)}
                         </div>
                         <div className="mut" style={{ fontSize: 12, marginTop: 4 }}>
                           {a.group_name} · <span className="mono">{a.code}</span> · {a.exam_id}
                         </div>
+
+                        {hasCam ? (
+                          <div style={{ marginTop: 8, borderRadius: 8, overflow: 'hidden', background: '#0F1815', border: '1px solid var(--line)', height: 110, display: 'grid', placeItems: 'center' }}>
+                            <img
+                              src={getSnapshotUrl(a.id)}
+                              alt={a.student_name}
+                              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                              onError={(e) => { e.currentTarget.style.display = 'none' }}
+                            />
+                          </div>
+                        ) : (
+                          <div className="mut" style={{ fontSize: 11, marginTop: 8, padding: '6px 8px', background: '#0F1815', borderRadius: 6 }}>
+                            NO CAM - NOT PENALIZED
+                          </div>
+                        )}
+
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, fontSize: 12 }}>
                           <span>Javoblar: <b>{ansLen}/10</b></span>
                           <span style={{ color: warnLen > 0 ? '#FF9497' : 'var(--muted)', fontWeight: 700 }}>
@@ -1093,7 +1267,7 @@ export default function App() {
                           </span>
                         </div>
                         <div className="mut" style={{ fontSize: 11, marginTop: 6 }}>
-                          {a.started_at ? new Date(a.started_at).toLocaleTimeString() : ''} · {a.device_fingerprint || 'Web'}
+                          {a.device_fingerprint || 'Web'}
                         </div>
                       </button>
                     )
@@ -1108,7 +1282,10 @@ export default function App() {
                     <button className="btn btn-ghost btn-sm" onClick={() => setSelectedAttempt(null)}>Yopish</button>
                   </div>
                   <div className="mut" style={{ marginTop: 6 }}>
-                    Guruh: {selectedAttempt.group_name} · Imtihon: {selectedAttempt.exam_id} · Holat: {selectedAttempt.status}
+                    Guruh: {selectedAttempt.group_name} · Imtihon: {selectedAttempt.exam_id} · Holat: {selectedAttempt.status} · {renderPassFailBadge(selectedAttempt)}
+                  </div>
+                  <div className="mut" style={{ marginTop: 4 }}>
+                    Qurilma / Cam / Mic: {selectedAttempt.device_fingerprint || '—'}
                   </div>
                   <div style={{ marginTop: 10 }}>
                     <b style={{ fontSize: 13 }}>Ogohlantirishlar:</b>
@@ -1127,13 +1304,14 @@ export default function App() {
             </section>
           )}
 
-          {/* TAB 3: RESULTS & CSV */}
           {adminTab === 'results' && (
             <section className="card" style={{ marginTop: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: 20 }}>Natijalar (Faqat xodimlar uchun)</h2>
-                  <p className="mut" style={{ margin: '2px 0 0' }}>O‘quvchilarga ball ko‘rsatilmaydi.</p>
+                  <p className="mut" style={{ margin: '2px 0 0' }}>
+                    Qoida: English = (Reading + Writing) / 2 ≥ 60% VA Math ≥ 60% → PASS.
+                  </p>
                 </div>
                 <button className="btn btn-sm" onClick={copyAttemptsCsv}>CSV nusxalash</button>
               </div>
@@ -1147,6 +1325,7 @@ export default function App() {
                       <th>Imtihon</th>
                       <th>English %</th>
                       <th>Math %</th>
+                      <th>Natija</th>
                       <th>Ogohlantirish</th>
                       <th>Holat</th>
                     </tr>
@@ -1162,6 +1341,7 @@ export default function App() {
                         <td>{a.exam_id}</td>
                         <td><b>{a.english_pct ?? '—'}%</b></td>
                         <td><b>{a.math_pct ?? '—'}%</b></td>
+                        <td>{renderPassFailBadge(a)}</td>
                         <td>{Array.isArray(a.warnings) ? a.warnings.length : 0}/3</td>
                         <td><span className="chip">{a.status}</span></td>
                       </tr>
@@ -1172,7 +1352,6 @@ export default function App() {
             </section>
           )}
 
-          {/* TAB 4: ACCOMMODATIONS */}
           {adminTab === 'accommodations' && (
             <section className="card" style={{ marginTop: 16 }}>
               <h2 style={{ margin: 0, fontSize: 20 }}>Imtiyoz so‘rovlari</h2>
@@ -1204,7 +1383,7 @@ export default function App() {
               )}
             </section>
           )}
-          {/* TAB 5: TEST MYSELF */}
+
           {adminTab === 'test' && (
             <section className="card" style={{ marginTop: 16, maxWidth: 620 }}>
               <h2 style={{ margin: 0, fontSize: 20 }}>Test Myself (Kod kuymaydi)</h2>
@@ -1241,10 +1420,9 @@ export default function App() {
         </main>
       )}
 
-      {/* ==================== STUDENT VIEW ==================== */}
+      {/* STUDENT VIEW */}
       {view === 'student' && (
         <>
-          {/* STAGE 1: LANDING */}
           {stage === 'landing' && (
             <main className="container-narrow">
               <div className="card">
@@ -1314,7 +1492,6 @@ export default function App() {
             </main>
           )}
 
-          {/* STAGE 2: VALIDATED */}
           {stage === 'validated' && session && (
             <main className="container-narrow">
               <div className="card" style={{ textAlign: 'center' }}>
@@ -1330,7 +1507,7 @@ export default function App() {
                   <div className="kpi-label">Sizning imtihoningiz</div>
                   <div style={{ fontSize: 20, fontWeight: 800, marginTop: 4 }}>{session.exam?.title}</div>
                   <div className="mut" style={{ marginTop: 4 }}>
-                    {session.exam?.level} · 10 savol (Math + English) · 20 daqiqa
+                    {session.exam?.level} · 10 savol (Reading + Writing + Math) · 20 daqiqa
                   </div>
                 </div>
 
@@ -1352,7 +1529,6 @@ export default function App() {
             </main>
           )}
 
-          {/* STAGE 3: DEVICE CHECK */}
           {stage === 'check' && session && (
             <main className="container-mid">
               <div className="card">
@@ -1364,7 +1540,7 @@ export default function App() {
                 <div style={{ display: 'grid', gap: 8 }}>
                   <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span>Qurilma</span>
-                    <b>{/Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'Phone' : 'Laptop / Desktop'}</b>
+                    <b>{isMobileDevice() ? 'Phone' : 'Laptop / Desktop'}</b>
                   </div>
                   <div className="subcard" style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span>Kamera (ixtiyoriy)</span>
@@ -1376,34 +1552,16 @@ export default function App() {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    onClick={async () => {
-                      try {
-                        const s = await navigator.mediaDevices.getUserMedia({ video: true })
-                        s.getTracks().forEach((t) => t.stop())
-                        setCamState('Mavjud ✓')
-                      } catch {
-                        setCamState('NO CAM — NOT PENALIZED')
-                      }
-                    }}
-                  >
-                    Kamera tekshiruvi
+                <p className="mut" style={{ marginTop: 10 }}>
+                  Kamera va mikrofon ixtiyoriy — yo‘q bo‘lsa jarima yo‘q, imtihonga kirish cheklanmaydi.
+                </p>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                  <button className="btn btn-ghost btn-sm" onClick={requestOptionalCamera}>
+                    Kamera tekshiruvi (ixtiyoriy)
                   </button>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    onClick={async () => {
-                      try {
-                        const s = await navigator.mediaDevices.getUserMedia({ audio: true })
-                        s.getTracks().forEach((t) => t.stop())
-                        setMicState('Mavjud ✓')
-                      } catch {
-                        setMicState('NO MIC — NOT PENALIZED')
-                      }
-                    }}
-                  >
-                    Mikrofon tekshiruvi
+                  <button className="btn btn-ghost btn-sm" onClick={requestOptionalMic}>
+                    Mikrofon tekshiruvi (ixtiyoriy)
                   </button>
                 </div>
 
@@ -1414,15 +1572,14 @@ export default function App() {
             </main>
           )}
 
-          {/* STAGE 4: RULES */}
           {stage === 'rules' && session && (
             <main className="container-mid">
               <div className="card">
                 <h1 className="serif" style={{ fontSize: 28, margin: 0 }}>Imtihon Qoidalari</h1>
                 <ul className="mut" style={{ marginTop: 14, paddingLeft: 20, display: 'grid', gap: 8 }}>
-                  <li><b style={{ color: '#fff' }}>3 ta ogohlantirish = avtomatik topshirish (FAIL).</b> Yorliq almashtirish, oynadan chiqish, nusxalash, o‘ng tugma va PrintScreen qayd etiladi.</li>
+                  <li><b style={{ color: '#fff' }}>3 ta ogohlantirish = avtomatik topshirish (FAIL).</b> Alt+Tab / yorliq almashtirish, to‘liq ekrandan chiqish, nusxalash, o‘ng tugma va PrintScreen qayd etiladi.</li>
+                  <li>Kompyuterda to‘liq ekrandan chiqilsa, qaytib kirmaguncha savollar bloklanadi.</li>
                   <li>Savollar va javob variantlari har bir o‘quvchi uchun tasodifiy tartibda beriladi.</li>
-                  <li>Watermark: ismingiz va kodingiz ekranda ko‘rinib turadi.</li>
                   <li>Klaviatura: <span className="mono">1-4</span> tanlash, <span className="mono">← →</span> savollar orasida o‘tish.</li>
                   <li>Natija va to‘g‘ri javoblar o‘quvchiga ko‘rsatilmaydi — faqat ustoz ko‘radi.</li>
                 </ul>
@@ -1432,9 +1589,11 @@ export default function App() {
               </div>
             </main>
           )}
-          {/* STAGE 5: ACTIVE EXAM */}
+
           {stage === 'exam' && session?.built && (
             <main className="container" style={{ userSelect: 'none' }}>
+              <video ref={videoRef} muted playsInline style={{ display: 'none' }} />
+
               {flashReason && (
                 <div className="warn-overlay">
                   <div style={{ textAlign: 'center', color: '#fff' }}>
@@ -1447,7 +1606,30 @@ export default function App() {
                 </div>
               )}
 
-              {/* Sticky Exam Header */}
+              {/* Desktop Mandatory Fullscreen Lock Overlay */}
+              {fsBlockedOverlay && !flashReason && (
+                <div className="modal-backdrop" style={{ zIndex: 58, backdropFilter: 'blur(8px)' }}>
+                  <div className="card" style={{ maxWidth: 440, width: '100%', textAlign: 'center', borderColor: 'var(--red)' }}>
+                    <h2 style={{ margin: '0 0 8px', color: '#FF9497' }}>To‘liq ekrandan chiqdingiz!</h2>
+                    <p className="mut">
+                      Imtihonni davom ettirish uchun to‘liq ekran (Fullscreen) rejimiga qayting.
+                    </p>
+                    <button
+                      className="btn btn-full"
+                      style={{ marginTop: 14 }}
+                      onClick={() =>
+                        document.documentElement
+                          .requestFullscreen()
+                          .then(() => { setFsOk(true); setFsBlockedOverlay(false) })
+                          .catch(() => {})
+                      }
+                    >
+                      Fullscreen ga qaytish
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="card" style={{ padding: '12px 16px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <div className="mono" style={{ fontSize: 22, fontWeight: 800, color: timeLeft < 120 ? '#FF9497' : '#fff' }}>
                   ⏱ {mm}:{ss}
@@ -1455,12 +1637,15 @@ export default function App() {
                 <div style={{ fontSize: 14, fontWeight: 700 }}>
                   Savol {curIdx + 1}/{session.built.length} · {session.name} · {session.group}
                 </div>
-                <span className={`chip ${warnings.length ? 'chip-red' : 'chip-green'}`}>
-                  Ogohlantirish: {warnings.length}/3
-                </span>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span className="chip">{camState}</span>
+                  <span className="chip">{micState === 'MIC ON' ? `MIC: ${micLevel}%` : micState}</span>
+                  <span className={`chip ${warnings.length ? 'chip-red' : 'chip-green'}`}>
+                    Ogohlantirish: {warnings.length}/3
+                  </span>
+                </div>
               </div>
 
-              {/* Progress Bar */}
               <div style={{ height: 6, background: 'var(--input-bg)', borderRadius: 999, marginTop: 10, overflow: 'hidden' }}>
                 <div
                   style={{
@@ -1473,9 +1658,7 @@ export default function App() {
               </div>
 
               <div className="grid-exam">
-                {/* Question Card */}
                 <section className="card" style={{ position: 'relative', overflow: 'hidden' }}>
-                  {/* Moving Watermark */}
                   <div
                     className="mono"
                     style={{
@@ -1513,7 +1696,7 @@ export default function App() {
                           {q.shuffledOpts.map((optText, i) => (
                             <button
                               key={i}
-                              disabled={locked}
+                              disabled={locked || fsBlockedOverlay}
                               onClick={() => setAnswers((prev) => ({ ...prev, [curIdx]: i }))}
                               className={`opt-btn ${answers[curIdx] === i ? 'selected' : ''}`}
                             >
@@ -1559,7 +1742,6 @@ export default function App() {
                   })()}
                 </section>
 
-                {/* Question Navigator Sidebar */}
                 <aside className="card" style={{ alignSelf: 'start' }}>
                   <div className="kpi-label">Savollar</div>
                   <div className="q-nav-grid">
@@ -1584,7 +1766,12 @@ export default function App() {
                     <button
                       className="btn btn-ghost btn-sm btn-full"
                       style={{ marginTop: 12 }}
-                      onClick={() => document.documentElement.requestFullscreen().then(() => setFsOk(true)).catch(() => {})}
+                      onClick={() =>
+                        document.documentElement
+                          .requestFullscreen()
+                          .then(() => { setFsOk(true); setFsBlockedOverlay(false) })
+                          .catch(() => {})
+                      }
                     >
                       Fullscreen yoqish
                     </button>
@@ -1621,7 +1808,6 @@ export default function App() {
             </main>
           )}
 
-          {/* STAGE 6: DONE */}
           {stage === 'done' && session && (
             <main className="container-narrow">
               <div className="card" style={{ textAlign: 'center' }}>
@@ -1647,4 +1833,4 @@ export default function App() {
       )}
     </div>
   )
-                 }
+}
