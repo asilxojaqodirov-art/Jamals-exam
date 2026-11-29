@@ -20,3 +20,9 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: 'Jamals Exam v__VERSION__'
+          releaseBody: 'Jamals International Academy Exam Desktop App'
+          releaseDraft: false
+          prerelease: false
