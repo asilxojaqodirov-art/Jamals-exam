@@ -1,0 +1,24 @@
+{
+  "productName": "Jamals Exam",
+  "version": "1.0.0",
+  "identifier": "com.jamals.exam",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Jamals Exam",
+        "width": 1280,
+        "height": 800,
+        "fullscreen": true,
+        "resizable": false,
+        "decorations": false,
+        "alwaysOnTop": true
+      }
+    ]
+  }
+}
