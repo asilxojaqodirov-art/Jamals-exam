@@ -4,6 +4,7 @@ namespace JamalsExam.Student.Services;
 public static class ClientDiagnostics
 {
     private static readonly object Gate=new();
+    public static string TestLog=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"JamalsExam","TEST-LOG.txt");
     public static string Location=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"JamalsExam","client-errors.log");
     public static void Write(string operation,Exception exception)
     {
@@ -12,7 +13,11 @@ public static class ClientDiagnostics
             lock(Gate)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Location)!);
-                File.AppendAllText(Location,$"{DateTimeOffset.UtcNow:O} | {operation} | {exception.GetType().Name}{Environment.NewLine}");
+                var stack=exception.StackTrace ?? "(no stack available)";
+                // Never write Exception.Message: HTTP/server errors may contain sensitive data.
+                var record=$"{DateTimeOffset.UtcNow:O} | {operation} | {exception.GetType().Name}{Environment.NewLine}{stack}{Environment.NewLine}";
+                File.AppendAllText(Location,record);
+                File.AppendAllText(TestLog,record);
             }
         }
         catch(IOException) { /* Do not crash while logging an error. */ }
