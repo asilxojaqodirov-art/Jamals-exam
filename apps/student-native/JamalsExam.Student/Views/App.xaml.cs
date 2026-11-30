@@ -1,4 +1,7 @@
 using System.IO;
+using System.Diagnostics;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Threading.Tasks;
 using System.Windows;
 using JamalsExam.Student.Services;
@@ -29,6 +32,25 @@ public partial class App : Application
                 Check("Blackboard WPF construction",board!=null);
                 var calculator=new CalculatorWindow(true);
                 Check("Calculator WPF construction",calculator!=null);
+                // This validates a synthetic JPEG, not a physical camera or a remote upload.
+                var pixels=new byte[1280*720*4];
+                for(var i=0;i<pixels.Length;i+=4){pixels[i]=0;pixels[i+1]=200;pixels[i+2]=0;pixels[i+3]=255;}
+                var frame=BitmapSource.Create(1280,720,96,96,PixelFormats.Bgra32,null,pixels,1280*4);
+                var encoder=new JpegBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(frame));
+                using var jpeg=new MemoryStream();encoder.Save(jpeg);
+                Check("Synthetic JPEG encoding",jpeg.Length>1000);
+                // Kill only the process spawned by this test, never arbitrary user/system apps.
+                try
+                {
+                    using var notepad=Process.Start(new ProcessStartInfo("notepad.exe") {UseShellExecute=false});
+                    if(notepad==null)Check("Owned Notepad termination",false);
+                    else
+                    {
+                        notepad.Kill();
+                        Check("Owned Notepad termination",notepad.WaitForExit(5000));
+                    }
+                }
+                catch(Exception ex){lines.Add("Owned Notepad termination: FAIL - "+ex.GetType().Name);failures++;}
             }
             catch(Exception ex){lines.Add("Headless UI logic: FAIL " + ex.GetType().Name);failures++;}
             var code=Environment.GetEnvironmentVariable("STAGING_TEST_CODE");
