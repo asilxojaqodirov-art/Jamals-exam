@@ -64,6 +64,8 @@ public partial class BlackboardView : UserControl
     }
     private void ShowPage(){_loading=true;Ink.Strokes=Deserialize(_pages[_page]);PageLabel.Text=$"Page {_page+1} / Infinite";_undo.Clear();_redo.Clear();_loading=false;}
     private void InkChanged(object sender,RoutedEventArgs e)=>Persist();
+    private void PreviousPageClick(object sender,RoutedEventArgs e){if(_page==0)return;Persist();_page--;ShowPage();}
+    private void NextPageClick(object sender,RoutedEventArgs e){if(_page>=_pages.Count-1)return;Persist();_page++;ShowPage();}
     private void NewPageClick(object sender,RoutedEventArgs e){Persist();_pages.Add(Array.Empty<byte>());_page=_pages.Count-1;ShowPage();Persist();}
     private void UndoClick(object sender,RoutedEventArgs e){if(_undo.Count==0)return;_redo.Push(Capture());Ink.Strokes=Deserialize(_undo.Pop());Persist();}
     private void RedoClick(object sender,RoutedEventArgs e){if(_redo.Count==0)return;_undo.Push(Capture());Ink.Strokes=Deserialize(_redo.Pop());Persist();}

@@ -11,7 +11,7 @@
     <TextBlock Text="  Thickness" Foreground="White" VerticalAlignment="Center"/><Slider x:Name="Thickness" Width="70" Minimum="1" Maximum="10" Value="3" ValueChanged="ThicknessChanged"/>
    </WrapPanel>
    <WrapPanel Margin="0,6,0,0">
-    <Button Content="+ New Page" Click="NewPageClick"/><TextBlock x:Name="PageLabel" Text="Page 1 / Infinite" Foreground="White" VerticalAlignment="Center" Margin="8,0"/>
+    <Button Content="Previous" Click="PreviousPageClick"/><Button Content="Next" Click="NextPageClick"/><Button Content="+ New Page" Click="NewPageClick"/><TextBlock x:Name="PageLabel" Text="Page 1 / Infinite" Foreground="White" VerticalAlignment="Center" Margin="8,0"/>
     <Button Content="−" Click="ZoomOutClick"/><Slider x:Name="Zoom" Width="80" Minimum="0.5" Maximum="4" Value="1" ValueChanged="ZoomChanged"/>
     <Button Content="+" Click="ZoomInClick"/><Button Content="100%" Click="ResetZoomClick"/><Button Content="Fit" Click="FitClick"/>
     <TextBlock x:Name="ZoomLabel" Foreground="White" VerticalAlignment="Center"/>
