@@ -38,6 +38,9 @@ public partial class App : Application
                 Check("Blackboard WPF construction",board!=null);
                 var calculator=new CalculatorWindow(true);
                 Check("Calculator WPF construction",calculator!=null);
+                var examWindow=new MainWindow();
+                Check("Checks break result screen isolation",examWindow.VerifyScreenVisibility());
+                examWindow.Close();
                 // This validates a synthetic JPEG, not a physical camera or a remote upload.
                 var pixels=new byte[1280*720*4];
                 for(var i=0;i<pixels.Length;i+=4){pixels[i]=0;pixels[i+1]=200;pixels[i+2]=0;pixels[i+3]=255;}

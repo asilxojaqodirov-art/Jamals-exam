@@ -57,6 +57,16 @@ public partial class MainWindow : Window
            (e.Key is Key.C or Key.V or Key.X or Key.P or Key.S or Key.U) || e.Key is Key.F12 or Key.Snapshot)
         { e.Handled=true;TryClearClipboard(); }
     }
+    internal bool VerifyScreenVisibility()
+    {
+        ShowOnly(Checks);
+        var checksOnly=Checks.Visibility==Visibility.Visible && Exam.Visibility==Visibility.Collapsed;
+        ShowOnly(Break);
+        var breakOnly=Break.Visibility==Visibility.Visible && Exam.Visibility==Visibility.Collapsed && Blackboard.Visibility==Visibility.Collapsed;
+        ShowOnly(Result);
+        var resultOnly=Result.Visibility==Visibility.Visible && Exam.Visibility==Visibility.Collapsed;
+        return checksOnly&&breakOnly&&resultOnly;
+    }
     private void ShowOnly(FrameworkElement view)
     {
         foreach(var screen in new FrameworkElement[]{Login,Checks,Exam,Break,Result})screen.Visibility=screen==view?Visibility.Visible:Visibility.Collapsed;
