@@ -60,7 +60,11 @@ jobs:
           $log = Join-Path (Split-Path $exe) TEST-LOG.txt
           if (-not (Test-Path $log)) { throw 'Native test did not write TEST-LOG.txt' }
           Get-Content $log | ForEach-Object { Write-Host "::notice title=Native headless check::$_" }
-          if ($testExit -ne 0 -or (Select-String -Path $log -Pattern ': FAIL')) { throw 'Native test failure' }
+          $failures = Select-String -Path $log -Pattern ': FAIL'
+          if ($testExit -ne 0 -or $failures) {
+            foreach ($line in $failures) { Write-Host "::error title=Staging test failure::$($line.Line)" }
+            throw 'Native test failure'
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
