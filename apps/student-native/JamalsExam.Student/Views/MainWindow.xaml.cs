@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         Checks.ProceedRequested+=async ()=>await LoadScreenAsync();
         Exam.ChoiceRequested+=async choice=>await ChooseAsync(choice);
         Exam.NextRequested+=async ()=>await NextAsync();
+        Exam.BackRequested+=async ()=>await BackAsync();
         _clock.Tick+=async (_,_)=>await TickAsync(); _heartbeat.Tick+=async (_,_)=>await BeatAsync();
         _environment.Tick+=(_,_)=>CheckEnvironment();
         _clock.Start();_environment.Start();
@@ -98,7 +99,7 @@ public partial class MainWindow : Window
             Blackboard.Open(_session.AttemptId,_session.Module,_position);
             ShowOnly(Exam);DrawWatermark();
         }
-        catch {Exam.ShowError("Question unavailable. Contact the proctor.");}
+        catch(Exception ex) {ClientDiagnostics.Write("Load question",ex);Exam.ShowError("Question unavailable. Contact the proctor.");}
     }
     private void OpenCalculator(object sender,RoutedEventArgs e)
     {
@@ -113,7 +114,7 @@ public partial class MainWindow : Window
         Blackboard.Visibility=open?Visibility.Visible:Visibility.Collapsed;
         BlackboardWidth.Width=new GridLength(open?420:0);
         if(_session!=null && _question!=null && open)Blackboard.Open(_session.AttemptId,_session.Module,_position);
-        if(Exam.Visibility==Visibility.Collapsed && _session?.Module!="break")Exam.Visibility=Visibility.Visible;
+        if(open && _session?.Module!="break")Exam.Visibility=Visibility.Visible;
     }
     private static string ModuleTitle(string module)=>module switch {"eng1"=>"Reading & Writing · Module 1","eng2"=>"Reading & Writing · Module 2","math1"=>"Math · Module 1","math2"=>"Math · Module 2",_=>"Exam"};
     private async Task ChooseAsync(int choice)
@@ -121,8 +122,22 @@ public partial class MainWindow : Window
         if(_busy||_api==null||_session==null||_question==null)return;
         _busy=true;
         try {await _api.AnswerAsync(_session.Token,_position,choice);Exam.SetSelection(choice);}
-        catch {Exam.ShowError("Answer not saved. Retry or contact a proctor.");}
+        catch(Exception ex) {ClientDiagnostics.Write("Save answer",ex);Exam.ShowError("Answer not saved. Retry or contact a proctor.");}
         finally {_busy=false;}
+    }
+    private async Task BackAsync()
+    {
+        if(_busy||_session==null||_position<=0)return;
+        _busy=true;
+        try
+        {
+            Blackboard.Save();
+            _position--;
+            SessionStore.Save(_session,_position);
+            await LoadScreenAsync();
+        }
+        catch(Exception ex){ClientDiagnostics.Write("Back question",ex);Exam.ShowError("Could not open the previous question. Contact the proctor.");}
+        finally{_busy=false;}
     }
     private async Task NextAsync()
     {
@@ -130,10 +145,11 @@ public partial class MainWindow : Window
         _busy=true;
         try
         {
-            if(_position+1<_question.Count) { _position++;SessionStore.Save(_session,_position);await LoadScreenAsync();return; }
-            // Module transitions run in CompleteModuleAsync after the server timer.
+            if(_position+1<_question.Count) { Blackboard.Save();_position++;SessionStore.Save(_session,_position);await LoadScreenAsync();return; }
+            if(Remaining(_session)<=TimeSpan.Zero){_busy=false;await CompleteModuleAsync();return;}
+            else Exam.ShowError("Module timer is still running. Review your answers or wait for the timer.");
         }
-        catch {Exam.ShowError("The server did not advance the module. Check the timer and contact a proctor.");}
+        catch(Exception ex) {ClientDiagnostics.Write("Next question",ex);Exam.ShowError("Could not load the next question. Contact a proctor.");}
         finally {_busy=false;}
     }
     private async Task CompleteModuleAsync()

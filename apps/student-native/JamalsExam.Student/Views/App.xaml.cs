@@ -12,6 +12,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        DispatcherUnhandledException+=(_,args)=>
+        {
+            ClientDiagnostics.Write("UI dispatcher",args.Exception);
+            MessageBox.Show("An error occurred. Your exam session is saved; restart the app to resume. If this continues, contact the proctor.\nDiagnostic log: " + ClientDiagnostics.Location,"Jamals Exam",MessageBoxButton.OK,MessageBoxImage.Error);
+            args.Handled=true;
+        };
         if(e.Args.Contains("--test-mode"))
         {
             ShutdownMode=ShutdownMode.OnExplicitShutdown;

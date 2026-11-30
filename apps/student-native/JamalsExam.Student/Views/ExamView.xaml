@@ -8,7 +8,7 @@
       <TextBlock x:Name="PassageText" FontSize="16" TextWrapping="Wrap" Margin="0,24,0,0" Foreground="{StaticResource Muted}"/>
       <TextBlock x:Name="PromptText" FontSize="23" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,20,0,20"/>
       <StackPanel x:Name="ChoicesPanel"/>
-      <Button x:Name="NextButton" Content="Next question" IsEnabled="False" HorizontalAlignment="Right" Margin="0,22,0,0" Click="NextClick"/>
+      <WrapPanel HorizontalAlignment="Right" Margin="0,22,0,0"><Button x:Name="BackButton" Content="← Previous question" IsEnabled="False" Click="BackClick"/><Button x:Name="NextButton" Content="Next question →" IsEnabled="False" Click="NextClick"/></WrapPanel>
       <TextBlock x:Name="ErrorText" Foreground="#FFAAA2" TextWrapping="Wrap"/>
     </StackPanel>
   </Border>
