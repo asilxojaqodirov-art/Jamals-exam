@@ -45,16 +45,20 @@ public partial class App : Application
                 {
                     // A single-use claim is deliberately never retried; no local fallback or mock.
                     if(url!="https://uapviogjpcxhotqfayvj.supabase.co")throw new InvalidOperationException("staging URL mismatch");
-                    using var api=new ExamApi();
-                    var session=api.ClaimAsync(code).GetAwaiter().GetResult();
-                    var question=api.QuestionAsync(session.Token,0).GetAwaiter().GetResult();
-                    api.AnswerAsync(session.Token,0,0).GetAwaiter().GetResult();
-                    if(question.Count>1)
+                    var verified=Task.Run(async ()=>
                     {
-                        var second=api.QuestionAsync(session.Token,1).GetAwaiter().GetResult();
-                        api.AnswerAsync(session.Token,1,0).GetAwaiter().GetResult();
-                    }
-                    Check("Live claim and two answers",question.Count>1 && api.HeartbeatAsync(session.Token).GetAwaiter().GetResult());
+                        using var api=new ExamApi();
+                        var session=await api.ClaimAsync(code);
+                        var question=await api.QuestionAsync(session.Token,0);
+                        await api.AnswerAsync(session.Token,0,0);
+                        if(question.Count>1)
+                        {
+                            var second=await api.QuestionAsync(session.Token,1);
+                            await api.AnswerAsync(session.Token,1,0);
+                        }
+                        return question.Count>1 && await api.HeartbeatAsync(session.Token);
+                    }).GetAwaiter().GetResult();
+                    Check("Live claim and two answers",verified);
                     lines.Add("Live finish: SKIP - server enforces 32+32+10+35+35 minutes; no privileged timer bypass in student client");
                 }
                 catch(Exception ex){lines.Add("Live exam: FAIL - "+ex.GetType().Name);failures++;}
