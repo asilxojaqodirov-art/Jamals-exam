@@ -22,10 +22,12 @@ public partial class App : Application
         {
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
             var uiOnly=e.Args.Contains("--ui-regression-mode");
+            var logPath=Path.Combine(AppContext.BaseDirectory,e.Args.Contains("--ui-regression-mode")?"TEST-LOG-UI.txt":"TEST-LOG.txt");
+            File.WriteAllText(logPath,"Test mode started"+Environment.NewLine);
             var lines=new System.Collections.Generic.List<string>();
             var failures=0;
             void Check(string name,bool success)
-            {lines.Add($"{name}: {(success?"PASS":"FAIL")}");if(!success)failures++;}
+            {var message=$"{name}: {(success?"PASS":"FAIL")}";lines.Add(message);File.AppendAllText(logPath,message+Environment.NewLine);if(!success)failures++;}
             try
             {
                 Check("Calculator precedence",MathExpression.Evaluate("2+3*4")==14);
@@ -113,7 +115,7 @@ public partial class App : Application
                 }
                 catch(Exception ex){lines.Add("Live exam: FAIL - "+ex.GetType().Name);failures++;}
             }
-            File.WriteAllLines(Path.Combine(AppContext.BaseDirectory,uiOnly?"TEST-LOG-UI.txt":"TEST-LOG.txt"),lines);
+            File.WriteAllLines(logPath,lines);
             Environment.ExitCode=failures==0?0:1;
             Shutdown(failures==0?0:1);
             return;

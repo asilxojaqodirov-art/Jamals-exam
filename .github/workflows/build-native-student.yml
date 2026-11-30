@@ -42,7 +42,7 @@ jobs:
           & $exe --ui-regression-mode
           $testExit = $LASTEXITCODE
           $log = Join-Path (Split-Path $exe) TEST-LOG-UI.txt
-          if (-not (Test-Path $log)) { throw 'UI regression log missing' }
+          if (-not (Test-Path $log)) { Write-Host '::error title=UI regression::TEST-LOG-UI.txt missing; executable exited before writing its first log line'; throw 'UI regression log missing' }
           Get-Content $log
           $failed = Select-String -Path $log -Pattern ': FAIL'
           if ($testExit -ne 0 -or $failed) {
