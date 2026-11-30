@@ -104,23 +104,11 @@ fn list_non_whitelisted_apps() -> Vec<String> {
 
 #[tauri::command]
 fn enforce_whitelist_apps() -> Vec<String> {
-    let targets = get_non_whitelisted_processes();
-    let mut killed = Vec::new();
-    #[cfg(target_os = "windows")]
-    {
-        for exe in targets {
-            if let Ok(res) = Command::new("taskkill")
-                .args(["/F", "/IM", &exe])
-                .creation_flags(CREATE_NO_WINDOW)
-                .output()
-            {
-                if res.status.success() {
-                    killed.push(exe);
-                }
-            }
-        }
-    }
-    killed
+    // Emergency fail-safe: older taskkill /IM implementation could terminate Windows
+    // shell/security processes by name without checking path or owner. A name-only
+    // process list is insufficient to authorize termination. Log-only is the only
+    // supported mode until a verified PID+path+owner policy exists.
+    Vec::new()
 }
 
 #[tauri::command]
