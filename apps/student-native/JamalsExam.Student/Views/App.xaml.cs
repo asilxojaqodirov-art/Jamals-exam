@@ -118,7 +118,12 @@ public partial class App : Application
                     Check("Live claim and two answers",verified);
                     lines.Add("Live finish: SKIP - server enforces 32+32+10+35+35 minutes; no privileged timer bypass in student client");
                 }
-                catch(Exception ex){lines.Add("Live exam: FAIL - "+ex.GetType().Name);failures++;}
+                catch(Exception ex)
+                {
+                    lines.Add("Live exam: FAIL - " + ex);
+                    if(ex.InnerException!=null)lines.Add("InnerException: " + ex.InnerException);
+                    failures++;
+                }
             }
             File.WriteAllLines(logPath,lines);
             Environment.ExitCode=failures==0?0:1;

@@ -62,7 +62,8 @@ jobs:
           Get-Content $log | ForEach-Object { Write-Host "::notice title=Native headless check::$_" }
           $failures = Select-String -Path $log -Pattern ': FAIL'
           if ($testExit -ne 0 -or $failures) {
-            foreach ($line in $failures) { Write-Host "::error title=Staging test failure::$($line.Line)" }
+            $escaped = (Get-Content $log -Raw).Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+            Write-Host "::error title=Full staging test exception::$escaped"
             throw 'Native test failure'
           }
       - uses: actions/upload-artifact@v4
