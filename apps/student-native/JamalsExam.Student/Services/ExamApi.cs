@@ -15,11 +15,9 @@ public sealed class ExamApi : IDisposable
     {
         var url = Environment.GetEnvironmentVariable("JAMALS_SUPABASE_URL") ?? "https://uapviogjpcxhotqfayvj.supabase.co";
         // Staging anon JWT is intentionally public; no privileged credential is included.
-        var key = Environment.GetEnvironmentVariable("JAMALS_SUPABASE_ANON_KEY") ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhcHZpb2dqcGN4aG90cWZheXZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzIyMDgsImV4cCI6MjExMTU0ODIwOH0._7BOCZZzA3hcCm-qLMs9vmU5QkPiSSbeIircHlRKjCI";
+        var key = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhcHZpb2dqcGN4aG90cWZheXZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzIyMDgsImV4cCI6MjExMTU0ODIwOH0._7BOCZZzA3hcCm-qLMs9vmU5QkPiSSbeIircHlRKjCI";
         if (!Uri.TryCreate(url,UriKind.Absolute,out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.Host != "uapviogjpcxhotqfayvj.supabase.co")
             throw new InvalidOperationException("Only the isolated staging endpoint is supported in this build.");
-        if (string.IsNullOrWhiteSpace(key) || key.StartsWith("sb_secret_",StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Set JAMALS_SUPABASE_ANON_KEY to the staging publishable key, never a privileged key.");
         _endpoint = uri.ToString().TrimEnd('/')+"/rest/v1/rpc/";
         _functionsEndpoint = uri.ToString().TrimEnd('/')+"/functions/v1/livekit-token";
         _http.DefaultRequestHeaders.Add("apikey",key);

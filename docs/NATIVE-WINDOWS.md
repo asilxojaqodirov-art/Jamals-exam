@@ -1,0 +1,31 @@
+# Native Windows student client — staging build
+
+`apps/student-native/JamalsExam.Student` is a Windows-only C# 12 / .NET 8 WPF application. Its views are XAML with code-behind, and the Windows runner builds and publishes a self-contained x64 executable and a WiX 5 MSI. It does not use a browser control. The existing root/v2 student frontend and separate React admin remain in the repository for historical compatibility; do **not** present them as this native build.
+
+## Actual integration
+
+- Public staging anon JWT and staging URL are embedded; no service-role key or answer key is included. Direct HTTPS calls target the *existing* `jamals_claim`, `jamals_question`, `jamals_answer`, `jamals_advance`, `jamals_submit`, `jamals_resume`, and `jamals_heartbeat` RPCs. Those are the actual staging names; the requested `consume_exam_code` and other aliases do not exist in staging. Requesting a guessed alias would break login. Server computes scores and enforces timers; student receives no per-question correctness.
+- Isolated storage saves an opaque session token, attempt ID, and position for same-question resume. Token is sensitive: isolated storage is per user but the token is **not encrypted at rest** in this draft. Avoid shared Windows accounts; encrypt with DPAPI and exercise crash-recovery tests before real students.
+- Keyboard/context actions are restricted locally and a rotating 10-second watermark is rendered on a WPF Canvas. Global PrintScreen interception is attempted but not guaranteed. Multi-monitor/VM/Notepad detection is **log-only UI warning**; arbitrary process killing could destroy unsaved work or destabilize Windows and is not enabled. The old separate Tauri app's whitelist is not part of this build.
+- Windows Core Audio peak-meter service supplies the native microphone level. The camera Image is currently a placeholder: **no MediaCapture frames, selfie, face match, or screen capture**. The token function is probed, but the configured staging function returns unavailable; there is **no LiveKit .NET room connection or track transmission**. The UI explicitly says heartbeat-only rather than faking video. A working native media pipeline requires a verified SDK, server tokens, privacy review, and device testing.
+- No student-to-student audio subscription is implemented (there is no room connection). Admin remains the separate web project.
+
+## Build and artifacts
+
+Use a Windows machine with .NET 8 SDK and WiX 5:
+```powershell
+dotnet build apps/student-native/JamalsExam.Student/JamalsExam.Student.csproj -c Release
+dotnet publish apps/student-native/JamalsExam.Student/JamalsExam.Student.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o apps/student-native/publish
+wix build apps/student-native/installer/JamalsExam.Student.wxs -arch x64 -d "PublishDir=$((Resolve-Path apps/student-native/publish).Path)" -o apps/student-native/publish/JamalsExam.Student.msi
+```
+The actual CI build on the current branch produced both artifacts; check the newest `Native Windows student build (staging only)` Actions run, not the legacy workflow. These are unsigned *staging* files: Windows SmartScreen may warn. There is no real-student Windows hardware test, installer launch test, camera preview test or Notepad-kill test. Do not issue this build as a production lockdown client.
+
+### Latest verified Windows CI package (run `46340952125`, commit `fc852f4`)
+
+- [Download unsigned EXE + MSI ZIP artifact](https://github.com/asilxojaqodirov-art/Jamals-exam/actions/runs/46340952125/artifacts/15341733256) (GitHub login may be required; artifacts expire under the repository's retention policy).
+- `JamalsExam.Student.exe`: **53,456,896 bytes**, SHA-256 `7ED734630C51CEBEC8B38F4EA7E83B85D611D46547B4B8632B91163A391921AC`.
+- `JamalsExam.Student.msi`: **153,606,997 bytes**, SHA-256 `02AE6C6BECC0588F22472D1D35BBE2F2B4FBC881E0580CB35469F2024E8CC3EE`.
+
+These are build hashes printed by the Windows runner; sandbox artifact download redirected to an unavailable host, so local independent hash verification was not possible. The CI run reports successful build, publish, WiX packaging and artifact upload. It did **not** run an interactive device test.
+
+**Source moved after the run above:** timer-boundary handling and hardcoded staging-anon-only auth were corrected after run `46340952125`. Its hashes describe that *earlier* binary only. For the newest source, select the most recent green native workflow run and read its EXE/MSI `notice` checksums; never substitute these earlier hashes for a newer artifact.

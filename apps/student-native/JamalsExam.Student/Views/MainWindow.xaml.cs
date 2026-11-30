@@ -110,13 +110,31 @@ public partial class MainWindow : Window
         try
         {
             if(_position+1<_question.Count) { _position++;SessionStore.Save(_session,_position);await LoadScreenAsync();return; }
-            if(Remaining(_session)>TimeSpan.Zero) {Exam.ShowError("Wait for the server module timer.");return;}
-            if(_session.Module=="math2") {var score=await _api.SubmitAsync(_session.Token);SessionStore.Clear();_heartbeat.Stop();Result.Show(score);ShowOnly(Result);return;}
-            await _api.AdvanceAsync(_session.Token);_session=await _api.ResumeAsync(_session.Token,_session.AttemptId);
-            _position=0;SessionStore.Save(_session,0);await LoadScreenAsync();
+            // Module transitions run in CompleteModuleAsync after the server timer.
         }
         catch {Exam.ShowError("The server did not advance the module. Check the timer and contact a proctor.");}
         finally {_busy=false;}
+    }
+    private async Task CompleteModuleAsync()
+    {
+        if(_busy||_api==null||_session==null)return;
+        _busy=true;
+        try
+        {
+            if(_session.Module=="math2")
+            {
+                var score=await _api.SubmitAsync(_session.Token);
+                SessionStore.Clear();_heartbeat.Stop();Result.Show(score);ShowOnly(Result);
+            }
+            else
+            {
+                await _api.AdvanceAsync(_session.Token);
+                _session=await _api.ResumeAsync(_session.Token,_session.AttemptId);
+                _position=0;SessionStore.Save(_session,0);await LoadScreenAsync();
+            }
+        }
+        catch { Exam.ShowError("Timer ended, but server advance failed. Retrying; contact a proctor if it persists."); }
+        finally { _busy=false; }
     }
     private static TimeSpan Remaining(ExamSession s)
     {
@@ -130,7 +148,7 @@ public partial class MainWindow : Window
         var remaining=Remaining(_session);
         if(_session.Module=="break") {Break.SetRemaining(remaining);if(remaining<=TimeSpan.Zero && !_busy && _api!=null)
         { _busy=true;try {await _api.AdvanceAsync(_session.Token);_session=await _api.ResumeAsync(_session.Token,_session.AttemptId);_position=0;SessionStore.Save(_session,0);await LoadScreenAsync();}catch{Break.ShowError("Still waiting for the server break timer. Retrying…");}finally{_busy=false;} } }
-        else {Exam.SetRemaining(remaining);if(remaining<=TimeSpan.Zero && _question!=null && !_busy && _question.Position+1==_question.Count)await NextAsync();}
+        else {Exam.SetRemaining(remaining);if(remaining<=TimeSpan.Zero && _question!=null && !_busy)await CompleteModuleAsync();}
         if(DateTimeOffset.UtcNow.Second%10==0 && WatermarkLayer.Visibility==Visibility.Visible)DrawWatermark();
     }
     private async Task BeatAsync()
