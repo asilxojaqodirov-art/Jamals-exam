@@ -3,10 +3,10 @@
     <StackPanel>
       <TextBlock Text="JAMALS INTERNATIONAL ACADEMY" FontSize="15" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
       <TextBlock Text="Welcome to your exam" FontSize="32" FontWeight="Bold" Margin="0,24,0,8"/>
-      <TextBlock Text="Enter your one-time code to begin." Foreground="{StaticResource Muted}" Margin="0,0,0,24"/>
+      <TextBlock Text="Enter your one-time code only" Foreground="{StaticResource Muted}" Margin="0,0,0,24"/>
       <TextBlock Text="Exam code" Margin="0,0,0,8"/>
       <TextBox x:Name="CodeInput" MaxLength="8" CharacterCasing="Upper" AutomationProperties.Name="Exam code"/>
-      <Button x:Name="StartButton" Content="Continue" Margin="0,22,0,0" Click="StartClick"/>
+      <Button x:Name="StartButton" Content="Start Exam" Margin="0,22,0,0" Click="StartClick"/>
       <TextBlock x:Name="ErrorText" Foreground="#FFAAA2" TextWrapping="Wrap" Margin="0,16,0,0"/>
     </StackPanel>
   </Border>
