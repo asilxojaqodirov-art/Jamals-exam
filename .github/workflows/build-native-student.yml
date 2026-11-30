@@ -35,10 +35,21 @@ jobs:
           $msi = Get-Item apps/student-native/publish/JamalsExam.Student.msi
           $hash = (Get-FileHash $msi.FullName -Algorithm SHA256).Hash
           Write-Host "::notice title=MSI size and SHA256::bytes=$($msi.Length) sha256=$hash"
+      - name: Run native headless logic checks
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path apps/student-native/publish/JamalsExam.Student.exe).Path
+          & $exe --test-mode
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $log = Join-Path (Split-Path $exe) TEST-LOG.txt
+          if (-not (Test-Path $log)) { throw 'Native test did not write TEST-LOG.txt' }
+          Get-Content $log
+          if (Select-String -Path $log -Pattern ': FAIL') { throw 'Native test failure' }
       - uses: actions/upload-artifact@v4
         with:
           name: native-staging-student-unsigned
           path: |
             apps/student-native/publish/JamalsExam.Student.exe
             apps/student-native/publish/JamalsExam.Student.msi
+            apps/student-native/publish/TEST-LOG.txt
           if-no-files-found: error
