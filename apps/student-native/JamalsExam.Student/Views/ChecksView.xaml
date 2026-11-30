@@ -9,7 +9,7 @@
       <TextBlock x:Name="DeviceStatus" Text="Microphone unavailable — proctor review only" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
       <TextBlock x:Name="TransmissionStatus" Text="Live transmission not configured — heartbeat only." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,16,0,0"/>
       <TextBlock Text="No automatic face match is performed. Camera absence does not reduce your score." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,18,0,0"/>
-      <Button Content="Start exam" Margin="0,22,0,0" Click="ProceedClick"/>
+      <WrapPanel Margin="0,22,0,0"><Button Content="← Back" Click="BackClick"/><Button Content="Start exam" Click="ProceedClick"/></WrapPanel>
     </StackPanel>
   </Border>
 </UserControl>

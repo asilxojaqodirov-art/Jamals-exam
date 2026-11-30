@@ -42,7 +42,7 @@ public partial class App : Application
                 var calculator=new CalculatorWindow(true);
                 Check("Calculator WPF construction",calculator!=null);
                 var examWindow=new MainWindow();
-                Check("Checks break result screen isolation",examWindow.VerifyScreenVisibility());
+                Check("Pre-exam back and screen isolation",examWindow.VerifyScreenVisibility());
                 var choices=new ExamView();
                 var allOptions=true;
                 var received=-1;

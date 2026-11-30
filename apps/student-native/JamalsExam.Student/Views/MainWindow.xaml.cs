@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private ExamQuestion? _question;
     private int _position;
     private bool _busy;
+    private string? _claimedCode;
     private readonly MicrophoneMeter _microphone=new();
     private bool _microphoneReady;
     private readonly DispatcherTimer _clock=new() {Interval=TimeSpan.FromSeconds(1)};
@@ -32,6 +33,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Login.StartRequested+=StartAsync;
+        Verify.BackRequested+=()=>ShowOnly(Login);
+        Verify.NextRequested+=()=>ShowOnly(Instructions);
+        Instructions.BackRequested+=()=>ShowOnly(Verify);
+        Instructions.NextRequested+=()=>ShowOnly(Checks);
+        Checks.BackRequested+=()=>ShowOnly(Instructions);
         Checks.ProceedRequested+=async ()=>await LoadScreenAsync();
         Exam.ChoiceRequested+=async choice=>await ChooseAsync(choice);
         Exam.NextRequested+=async ()=>await NextAsync();
@@ -66,11 +72,18 @@ public partial class MainWindow : Window
         var breakOnly=Break.Visibility==Visibility.Visible && Exam.Visibility==Visibility.Collapsed && Blackboard.Visibility==Visibility.Collapsed;
         ShowOnly(Result);
         var resultOnly=Result.Visibility==Visibility.Visible && Exam.Visibility==Visibility.Collapsed;
-        return checksOnly&&breakOnly&&resultOnly;
+        Login.CodeInput.Text="TESTCODE";
+        ShowOnly(Verify);
+        var verifyOnly=Verify.Visibility==Visibility.Visible && Login.Visibility==Visibility.Collapsed && Exam.Visibility==Visibility.Collapsed;
+        ShowOnly(Login);
+        var loginRestored=Login.Visibility==Visibility.Visible && Login.CodeInput.Text=="TESTCODE";
+        ShowOnly(Verify);ShowOnly(Instructions);ShowOnly(Verify);ShowOnly(Instructions);ShowOnly(Checks);ShowOnly(Instructions);
+        var preExamBack=Instructions.Visibility==Visibility.Visible && Login.CodeInput.Text=="TESTCODE";
+        return checksOnly&&breakOnly&&resultOnly&&verifyOnly&&loginRestored&&preExamBack;
     }
     private void ShowOnly(FrameworkElement view)
     {
-        foreach(var screen in new FrameworkElement[]{Login,Checks,Exam,Break,Result})screen.Visibility=screen==view?Visibility.Visible:Visibility.Collapsed;
+        foreach(var screen in new FrameworkElement[]{Login,Verify,Instructions,Checks,Exam,Break,Result})screen.Visibility=screen==view?Visibility.Visible:Visibility.Collapsed;
         WatermarkLayer.Visibility=view==Exam?Visibility.Visible:Visibility.Collapsed;
         BlackboardButton.Visibility=view==Exam?Visibility.Visible:Visibility.Collapsed;
         CalculatorButton.Visibility=view==Exam && _session!=null && ExamCapabilities.Calculator(_session.Module)?Visibility.Visible:Visibility.Collapsed;
@@ -79,9 +92,14 @@ public partial class MainWindow : Window
     private async void StartAsync(string code)
     {
         if(_api==null) {Login.ShowError("Staging public-key configuration is missing.");return;}
+        if(_session!=null)
+        {
+            if(code==_claimedCode){ShowOnly(Verify);return;}
+            Login.ShowError("This code was already claimed. Return with the original code or contact a proctor.");return;
+        }
         if(_busy || !System.Text.RegularExpressions.Regex.IsMatch(code,@"^[A-HJ-NP-Z2-9]{8}$")) {Login.ShowError("Xatolik yuz berdi, proktorga murojaat qiling / An error occurred, contact proctor");return;}
         _busy=true;Login.SetBusy(true);
-        try { _session=await _api.ClaimAsync(code); _position=0;SessionStore.Save(_session,_position);Checks.SetIdentity($"{_session.Name} · {_session.Group} · {_session.Level} · {_session.Exam} · {_session.Teacher}");_microphoneReady=_microphone.TryOpen();if(!_microphoneReady)Checks.SetMicrophoneUnavailable();ShowOnly(Checks);_heartbeat.Start();ConnectionStatus.Text="STAGING · Connected";CheckEnvironment();
+        try { _session=await _api.ClaimAsync(code); _claimedCode=code; _position=0;SessionStore.Save(_session,_position);Verify.SetSession(_session);Checks.SetIdentity($"{_session.Name} · {_session.Group} · {_session.Level} · {_session.Exam} · {_session.ExamDate} · {_session.Teacher}");_microphoneReady=_microphone.TryOpen();if(!_microphoneReady)Checks.SetMicrophoneUnavailable();ShowOnly(Verify);_heartbeat.Start();ConnectionStatus.Text="STAGING · Connected";CheckEnvironment();
             var tokenService=await _api.MediaTokenAvailableAsync(_session.Token);
             Checks.SetTransmissionStatus(tokenService?"Media token service responded; native transmission is not implemented — heartbeat only.":"Live transmission not configured — heartbeat only; no camera penalty."); }
         catch(Exception ex) { Login.ShowError("Xatolik yuz berdi, proktorga murojaat qiling / An error occurred, contact proctor"); }

@@ -39,12 +39,12 @@ public sealed class ExamApi : IDisposable
     {
         using var json=await PostAsync("jamals_claim",new { p_code=code },ct);var e=json.RootElement;
         if (Str(e,"ok")!="True") throw new InvalidOperationException(Str(e,"error","Code unavailable"));
-        return new ExamSession(Str(e,"token"),Str(e,"attempt_id"),Str(e,"name"),Str(e,"code"),Str(e,"group"),Str(e,"level"),Str(e,"exam"),Str(e,"teacher"),Str(e,"module"),Started(e));
+        return new ExamSession(Str(e,"token"),Str(e,"attempt_id"),Str(e,"name"),Str(e,"code"),Str(e,"group"),Str(e,"level"),Str(e,"exam"),Str(e,"teacher"),Str(e,"module"),Started(e),ExamDate:Str(e,"date"));
     }
     public async Task<ExamSession> ResumeAsync(string token,string attemptId,CancellationToken ct=default)
     {
         using var json=await PostAsync("jamals_resume",new { p_token=token },ct);var e=json.RootElement;
-        return new ExamSession(token,attemptId,Str(e,"name"),Str(e,"code"),Str(e,"group"),Str(e,"level"),Str(e,"exam"),Str(e,"teacher"),Str(e,"module"),Started(e),Str(e,"status"),Str(e,"result"));
+        return new ExamSession(token,attemptId,Str(e,"name"),Str(e,"code"),Str(e,"group"),Str(e,"level"),Str(e,"exam"),Str(e,"teacher"),Str(e,"module"),Started(e),Str(e,"status"),Str(e,"result"),Str(e,"date"));
     }
     public async Task<ExamQuestion> QuestionAsync(string token,int position,CancellationToken ct=default)
     {

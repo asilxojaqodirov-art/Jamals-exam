@@ -6,6 +6,8 @@
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="BlackboardWidth" Width="0"/></Grid.ColumnDefinitions>
       <local:BlackboardView x:Name="Blackboard" Grid.Column="1" Visibility="Collapsed"/>
       <local:LoginView x:Name="Login"/>
+      <local:VerifyView x:Name="Verify" Visibility="Collapsed"/>
+      <local:InstructionsView x:Name="Instructions" Visibility="Collapsed"/>
       <local:ChecksView x:Name="Checks" Visibility="Collapsed"/>
       <local:ExamView x:Name="Exam" Visibility="Collapsed"/>
       <local:BreakView x:Name="Break" Visibility="Collapsed"/>

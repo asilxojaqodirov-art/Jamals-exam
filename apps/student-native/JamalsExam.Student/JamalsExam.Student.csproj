@@ -20,6 +20,8 @@
     <Page Include="Views/MainWindow.xaml"/>
     <Page Include="Views/LoginView.xaml"/>
     <Page Include="Views/ChecksView.xaml"/>
+    <Page Include="Views/VerifyView.xaml"/>
+    <Page Include="Views/InstructionsView.xaml"/>
     <Page Include="Views/ExamView.xaml"/>
     <Page Include="Views/BreakView.xaml"/>
     <Page Include="Views/ResultView.xaml"/>
