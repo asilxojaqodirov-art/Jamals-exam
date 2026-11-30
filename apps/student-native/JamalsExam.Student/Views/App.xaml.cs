@@ -60,6 +60,11 @@ public partial class App : Application
                 }
                 Check("40 questions x four display options x three changes",allOptions);
                 Check("Missing option rejected",!choices.HasValidOption(4));
+                choices.SetQuestion(new JamalsExam.Student.Models.ExamQuestion("Q1","eng1",0,10,"Reading","First",null,new[]{"A","B","C","D"},0),"Module 1 English","test");
+                var atFirst=!choices.BackButton.IsEnabled && choices.QuestionNavigator.Children.Count==10;
+                choices.SetQuestion(new JamalsExam.Student.Models.ExamQuestion("Q3","eng1",2,10,"Reading","Third",null,new[]{"A","B","C","D"},1),"Module 1 English","test");
+                choices.SetQuestion(new JamalsExam.Student.Models.ExamQuestion("Q2","eng1",1,10,"Reading","Second",null,new[]{"A","B","C","D"},3),"Module 1 English","test");
+                Check("Q1 Q3 Back Q2 answer restored",atFirst && choices.BackButton.IsEnabled && choices.ProgressLabel.Text.Contains("2 / 10") && choices.NextButton.IsEnabled);
                 examWindow.Close();
                 // This validates a synthetic JPEG, not a physical camera or a remote upload.
                 var pixels=new byte[1280*720*4];
