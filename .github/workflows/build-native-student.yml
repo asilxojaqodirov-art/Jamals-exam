@@ -44,7 +44,11 @@ jobs:
           $log = Join-Path (Split-Path $exe) TEST-LOG-UI.txt
           if (-not (Test-Path $log)) { throw 'UI regression log missing' }
           Get-Content $log
-          if ($testExit -ne 0 -or (Select-String -Path $log -Pattern ': FAIL')) { throw 'UI regression failure' }
+          $failed = Select-String -Path $log -Pattern ': FAIL'
+          if ($testExit -ne 0 -or $failed) {
+            foreach ($line in (Get-Content $log)) { Write-Host "::error title=UI regression::$line" }
+            throw 'UI regression failure'
+          }
       - name: Run native headless logic checks
         env:
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
