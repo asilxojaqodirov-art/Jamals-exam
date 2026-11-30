@@ -1,4 +1,5 @@
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows;
 using JamalsExam.Student.Services;
 using JamalsExam.Student.Views;
@@ -30,7 +31,34 @@ public partial class App : Application
                 Check("Calculator WPF construction",calculator!=null);
             }
             catch(Exception ex){lines.Add("Headless UI logic: FAIL " + ex.GetType().Name);failures++;}
-            lines.Add("Integration and physical devices: NOT RUN (no staging code or hardware in CI)");
+            var code=Environment.GetEnvironmentVariable("STAGING_TEST_CODE");
+            var url=Environment.GetEnvironmentVariable("STAGING_SUPABASE_URL");
+            var key=Environment.GetEnvironmentVariable("STAGING_SUPABASE_ANON_KEY");
+            if(string.IsNullOrWhiteSpace(code)||string.IsNullOrWhiteSpace(url)||string.IsNullOrWhiteSpace(key))
+            {
+                lines.Add("Live exam: FAIL - staging CI secrets missing; configure STAGING_TEST_CODE, STAGING_SUPABASE_URL, STAGING_SUPABASE_ANON_KEY");
+                failures++;
+            }
+            else
+            {
+                try
+                {
+                    // A single-use claim is deliberately never retried; no local fallback or mock.
+                    if(url!="https://uapviogjpcxhotqfayvj.supabase.co")throw new InvalidOperationException("staging URL mismatch");
+                    using var api=new ExamApi();
+                    var session=api.ClaimAsync(code).GetAwaiter().GetResult();
+                    var question=api.QuestionAsync(session.Token,0).GetAwaiter().GetResult();
+                    api.AnswerAsync(session.Token,0,0).GetAwaiter().GetResult();
+                    if(question.Count>1)
+                    {
+                        var second=api.QuestionAsync(session.Token,1).GetAwaiter().GetResult();
+                        api.AnswerAsync(session.Token,1,0).GetAwaiter().GetResult();
+                    }
+                    Check("Live claim and two answers",question.Count>1 && api.HeartbeatAsync(session.Token).GetAwaiter().GetResult());
+                    lines.Add("Live finish: SKIP - server enforces 32+32+10+35+35 minutes; no privileged timer bypass in student client");
+                }
+                catch(Exception ex){lines.Add("Live exam: FAIL - "+ex.GetType().Name);failures++;}
+            }
             File.WriteAllLines(Path.Combine(AppContext.BaseDirectory,"TEST-LOG.txt"),lines);
             Environment.ExitCode=failures==0?0:1;
             Shutdown(failures==0?0:1);
