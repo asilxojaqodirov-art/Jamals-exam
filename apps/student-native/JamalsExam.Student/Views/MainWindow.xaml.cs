@@ -100,6 +100,12 @@ public partial class MainWindow : Window
         }
         catch {Exam.ShowError("Question unavailable. Contact the proctor.");}
     }
+    private void OpenCalculator(object sender,RoutedEventArgs e)
+    {
+        if(_session?.Module is not ("math1" or "math2"))return;
+        var graph=_session.Level is "Pre-SAT" or "Advanced SAT";
+        new CalculatorWindow(graph){Owner=this}.Show();
+    }
     private void ToggleBlackboard(object sender,RoutedEventArgs e)=>SetBlackboard(Blackboard.Visibility!=Visibility.Visible);
     private void SetBlackboard(bool open)
     {
