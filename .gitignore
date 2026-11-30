@@ -5,3 +5,12 @@ src-tauri/target/
 .DS_Store
 .env
 .env.local
+dist-student/
+dist-admin/
+apps/student/dist-student/
+apps/admin/dist-admin/
+# Local staging handoff contains a temporary credential; never publish it.
+MANAGER-DEMO.md
+apps/student-native/publish/
+apps/student-native/**/bin/
+apps/student-native/**/obj/

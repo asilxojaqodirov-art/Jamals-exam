@@ -1,0 +1,18 @@
+<Window x:Class="JamalsExam.Student.Views.CalculatorWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Jamals Calculator" Width="380" Height="510" WindowStartupLocation="CenterOwner" Background="#141F1C" Foreground="White" ResizeMode="CanResizeWithGrip">
+ <TabControl x:Name="Tabs" Background="#1A2A25" Foreground="White">
+  <TabItem Header="Basic"><DockPanel Margin="8"><TextBlock x:Name="History" DockPanel.Dock="Top" Foreground="#B8C4BE" Height="35"/><TextBox x:Name="Expression" DockPanel.Dock="Top" FontSize="25" Height="45" KeyDown="ExpressionKeyDown"/>
+  <UniformGrid Columns="4" Rows="6">
+   <Button Content="C" Click="ButtonClick"/><Button Content="⌫" Click="ButtonClick"/><Button Content="(" Click="ButtonClick"/><Button Content=")" Click="ButtonClick"/>
+   <Button Content="7" Click="ButtonClick"/><Button Content="8" Click="ButtonClick"/><Button Content="9" Click="ButtonClick"/><Button Content="/" Click="ButtonClick"/>
+   <Button Content="4" Click="ButtonClick"/><Button Content="5" Click="ButtonClick"/><Button Content="6" Click="ButtonClick"/><Button Content="*" Click="ButtonClick"/>
+   <Button Content="1" Click="ButtonClick"/><Button Content="2" Click="ButtonClick"/><Button Content="3" Click="ButtonClick"/><Button Content="-" Click="ButtonClick"/>
+   <Button Content="0" Click="ButtonClick"/><Button Content="." Click="ButtonClick"/><Button Content="%" Click="ButtonClick"/><Button Content="+" Click="ButtonClick"/>
+   <Button Content="√" Click="ButtonClick"/><Button Content="x²" Click="ButtonClick"/><Button Content="1/x" Click="ButtonClick"/><Button Content="=" Click="ButtonClick"/>
+  </UniformGrid></DockPanel></TabItem>
+  <TabItem x:Name="GraphTab" Header="Graph"><DockPanel Margin="8">
+   <StackPanel DockPanel.Dock="Top"><TextBlock Text="Offline graph: y = expressions in x, up to three lines"/><TextBox x:Name="Functions" Text="x^2" Height="50" TextWrapping="Wrap" AcceptsReturn="True" ToolTip="One function per line, e.g. x^2"/><WrapPanel><Button Content="Plot" Click="PlotClick"/><Button Content="+" Click="GraphZoomIn"/><Button Content="−" Click="GraphZoomOut"/><Button Content="Reset" Click="GraphReset"/></WrapPanel></StackPanel>
+   <TextBlock x:Name="TableText" DockPanel.Dock="Bottom" Height="70" TextWrapping="Wrap"/>
+   <Canvas x:Name="GraphCanvas" Background="#141F1C" SizeChanged="GraphSizeChanged" MouseLeftButtonDown="GraphMouseDown" MouseMove="GraphMouseMove" MouseLeftButtonUp="GraphMouseUp"/>
+  </DockPanel></TabItem>
+ </TabControl>
+</Window>

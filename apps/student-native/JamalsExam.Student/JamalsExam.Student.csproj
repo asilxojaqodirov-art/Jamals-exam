@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>JamalsExam.Student</AssemblyName>
+    <ApplicationIcon>../../../src-tauri/icons/icon.ico</ApplicationIcon>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <EnableDefaultPageItems>false</EnableDefaultPageItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <ApplicationDefinition Include="Views/App.xaml"/>
+    <Page Include="Views/MainWindow.xaml"/>
+    <Page Include="Views/LoginView.xaml"/>
+    <Page Include="Views/ChecksView.xaml"/>
+    <Page Include="Views/ExamView.xaml"/>
+    <Page Include="Views/BreakView.xaml"/>
+    <Page Include="Views/ResultView.xaml"/>
+    <Page Include="Views/BlackboardView.xaml"/>
+    <Page Include="Views/CalculatorWindow.xaml"/>
+  </ItemGroup>
+</Project>

@@ -39,6 +39,8 @@ const WHITELIST_EXES: &[&str] = &[
     "dashost.exe",
     "wlanext.exe",
     "shellexperiencehost.exe",
+    "shellhost.exe",
+    "smartscreen.exe",
     "startmenuexperiencehost.exe",
     "textinputhost.exe",
     "securityhealthservice.exe",
@@ -72,6 +74,10 @@ fn get_non_whitelisted_processes() -> Vec<String> {
     #[cfg(target_os = "windows")]
     {
         let wl: HashSet<&str> = WHITELIST_EXES.iter().copied().collect();
+        // Never classify an unknown process as killable based on tasklist name.
+        // tasklist /FO CSV has neither trusted executable path nor owner.
+        let user_apps: HashSet<&str> = ["notepad.exe", "chrome.exe", "msedge.exe", "firefox.exe",
+            "telegram.exe", "discord.exe", "whatsapp.exe", "zoom.exe"].into_iter().collect();
         if let Ok(out) = Command::new("tasklist")
             .args(["/FO", "CSV", "/NH"])
             .creation_flags(CREATE_NO_WINDOW)
@@ -87,7 +93,7 @@ fn get_non_whitelisted_processes() -> Vec<String> {
                 if let Some(first) = trimmed.split(',').next() {
                     let exe = first.trim_matches('"').trim();
                     let lower = exe.to_lowercase();
-                    if !lower.is_empty() && !wl.contains(lower.as_str()) && seen.insert(lower) {
+                    if user_apps.contains(lower.as_str()) && !wl.contains(lower.as_str()) && seen.insert(lower) {
                         found.push(exe.to_string());
                     }
                 }
@@ -104,23 +110,11 @@ fn list_non_whitelisted_apps() -> Vec<String> {
 
 #[tauri::command]
 fn enforce_whitelist_apps() -> Vec<String> {
-    let targets = get_non_whitelisted_processes();
-    let mut killed = Vec::new();
-    #[cfg(target_os = "windows")]
-    {
-        for exe in targets {
-            if let Ok(res) = Command::new("taskkill")
-                .args(["/F", "/IM", &exe])
-                .creation_flags(CREATE_NO_WINDOW)
-                .output()
-            {
-                if res.status.success() {
-                    killed.push(exe);
-                }
-            }
-        }
-    }
-    killed
+    // Emergency fail-safe: older taskkill /IM implementation could terminate Windows
+    // shell/security processes by name without checking path or owner. A name-only
+    // process list is insufficient to authorize termination. Log-only is the only
+    // supported mode until a verified PID+path+owner policy exists.
+    Vec::new()
 }
 
 #[tauri::command]
