@@ -35,6 +35,16 @@ jobs:
           $msi = Get-Item apps/student-native/publish/JamalsExam.Student.msi
           $hash = (Get-FileHash $msi.FullName -Algorithm SHA256).Hash
           Write-Host "::notice title=MSI size and SHA256::bytes=$($msi.Length) sha256=$hash"
+      - name: Run independent UI navigation and option regressions
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path apps/student-native/publish/JamalsExam.Student.exe).Path
+          & $exe --ui-regression-mode
+          $testExit = $LASTEXITCODE
+          $log = Join-Path (Split-Path $exe) TEST-LOG-UI.txt
+          if (-not (Test-Path $log)) { throw 'UI regression log missing' }
+          Get-Content $log
+          if ($testExit -ne 0 -or (Select-String -Path $log -Pattern ': FAIL')) { throw 'UI regression failure' }
       - name: Run native headless logic checks
         env:
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
@@ -57,4 +67,5 @@ jobs:
             apps/student-native/publish/JamalsExam.Student.exe
             apps/student-native/publish/JamalsExam.Student.msi
             apps/student-native/publish/TEST-LOG.txt
+            apps/student-native/publish/TEST-LOG-UI.txt
           if-no-files-found: error

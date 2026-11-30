@@ -18,9 +18,10 @@ public partial class App : Application
             MessageBox.Show("An error occurred. Your exam session is saved; restart the app to resume. If this continues, contact the proctor.\nDiagnostic log: " + ClientDiagnostics.Location,"Jamals Exam",MessageBoxButton.OK,MessageBoxImage.Error);
             args.Handled=true;
         };
-        if(e.Args.Contains("--test-mode"))
+        if(e.Args.Contains("--test-mode")||e.Args.Contains("--ui-regression-mode"))
         {
             ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            var uiOnly=e.Args.Contains("--ui-regression-mode");
             var lines=new System.Collections.Generic.List<string>();
             var failures=0;
             void Check(string name,bool success)
@@ -82,7 +83,8 @@ public partial class App : Application
             var code=Environment.GetEnvironmentVariable("STAGING_TEST_CODE");
             var url=Environment.GetEnvironmentVariable("STAGING_SUPABASE_URL");
             var key=Environment.GetEnvironmentVariable("STAGING_SUPABASE_ANON_KEY");
-            if(string.IsNullOrWhiteSpace(code)||string.IsNullOrWhiteSpace(url)||string.IsNullOrWhiteSpace(key))
+            if(uiOnly)lines.Add("Live staging checks: SKIP - UI regression mode (separate required-secret CI step)");
+            else if(string.IsNullOrWhiteSpace(code)||string.IsNullOrWhiteSpace(url)||string.IsNullOrWhiteSpace(key))
             {
                 lines.Add("Live exam: FAIL - staging CI secrets missing; configure STAGING_TEST_CODE, STAGING_SUPABASE_URL, STAGING_SUPABASE_ANON_KEY");
                 failures++;
@@ -111,7 +113,7 @@ public partial class App : Application
                 }
                 catch(Exception ex){lines.Add("Live exam: FAIL - "+ex.GetType().Name);failures++;}
             }
-            File.WriteAllLines(Path.Combine(AppContext.BaseDirectory,"TEST-LOG.txt"),lines);
+            File.WriteAllLines(Path.Combine(AppContext.BaseDirectory,uiOnly?"TEST-LOG-UI.txt":"TEST-LOG.txt"),lines);
             Environment.ExitCode=failures==0?0:1;
             Shutdown(failures==0?0:1);
             return;
