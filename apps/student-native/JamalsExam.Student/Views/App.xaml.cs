@@ -40,6 +40,23 @@ public partial class App : Application
                 Check("Calculator WPF construction",calculator!=null);
                 var examWindow=new MainWindow();
                 Check("Checks break result screen isolation",examWindow.VerifyScreenVisibility());
+                var choices=new ExamView();
+                var allOptions=true;
+                var received=-1;
+                choices.ChoiceRequested+=n=>received=n;
+                for(var q=0;q<40;q++)
+                {
+                    choices.SetQuestion(new JamalsExam.Student.Models.ExamQuestion($"Q-{q}","eng1",q,40,"Reading","Question",null,new[]{"A","B","C","D"},null),"Module 1 English","test");
+                    for(var display=0;display<4;display++)
+                    {
+                        var option=(System.Windows.Controls.Button)choices.ChoicesPanel.Children[display];
+                        option.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                        allOptions &= received==display && choices.HasValidOption(display);
+                        for(var change=0;change<3;change++)choices.SetSelection((display+change)%4);
+                    }
+                }
+                Check("40 questions x four display options x three changes",allOptions);
+                Check("Missing option rejected",!choices.HasValidOption(4));
                 examWindow.Close();
                 // This validates a synthetic JPEG, not a physical camera or a remote upload.
                 var pixels=new byte[1280*720*4];

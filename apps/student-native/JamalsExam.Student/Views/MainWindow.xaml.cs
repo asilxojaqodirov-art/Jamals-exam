@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         Exam.ChoiceRequested+=async choice=>await ChooseAsync(choice);
         Exam.NextRequested+=async ()=>await NextAsync();
         Exam.BackRequested+=async ()=>await BackAsync();
+        Exam.JumpRequested+=async position=>await JumpAsync(position);
         _clock.Tick+=async (_,_)=>await TickAsync(); _heartbeat.Tick+=async (_,_)=>await BeatAsync();
         _environment.Tick+=(_,_)=>CheckEnvironment();
         _clock.Start();_environment.Start();
@@ -130,10 +131,32 @@ public partial class MainWindow : Window
     private async Task ChooseAsync(int choice)
     {
         if(_busy||_api==null||_session==null||_question==null)return;
+        if(!Exam.HasValidOption(choice))
+        {
+            Exam.ShowError("Option not loaded, retry");
+            ClientDiagnostics.Write("Option not loaded question " + _question.Id,new InvalidOperationException("Invalid display index"));
+            return;
+        }
         _busy=true;
         try {await _api.AnswerAsync(_session.Token,_position,choice);Exam.SetSelection(choice);}
         catch(Exception ex) {ClientDiagnostics.Write("Save answer",ex);Exam.ShowError("Answer not saved. Retry or contact a proctor.");}
         finally {_busy=false;}
+    }
+    private async Task JumpAsync(int target)
+    {
+        if(_busy||_session==null||_question==null||target==_position||target<0||target>=_question.Count)return;
+        _busy=true;
+        try
+        {
+            Blackboard.Save();
+            var previous=_position;
+            _position=target;
+            await LoadScreenAsync();
+            if(_question?.Position!=target){_position=previous;return;}
+            SessionStore.Save(_session,_position);
+        }
+        catch(Exception ex){ClientDiagnostics.Write("Question navigator",ex);Exam.ShowError("Question unavailable. Retry or contact proctor.");}
+        finally{_busy=false;}
     }
     private async Task BackAsync()
     {
