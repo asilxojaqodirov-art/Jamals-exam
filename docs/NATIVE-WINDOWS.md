@@ -29,3 +29,12 @@ The actual CI build on the current branch produced both artifacts; check the new
 These are build hashes printed by the Windows runner; sandbox artifact download redirected to an unavailable host, so local independent hash verification was not possible. The CI run reports successful build, publish, WiX packaging and artifact upload. It did **not** run an interactive device test.
 
 **Source moved after the run above:** timer-boundary handling and hardcoded staging-anon-only auth were corrected after run `46340952125`. Its hashes describe that *earlier* binary only. For the newest source, select the most recent green native workflow run and read its EXE/MSI `notice` checksums; never substitute these earlier hashes for a newer artifact.
+
+### Current source build (run `46341156840`, commit `bba03fe`)
+
+[Download current unsigned native ZIP artifact](https://github.com/asilxojaqodirov-art/Jamals-exam/actions/runs/46341156840/artifacts/15341932444) (GitHub account may be required).
+
+- EXE: 53,460,992 bytes; runner SHA-256 `C9C6C955A2AD5A83FBD610A2B09B7A1A9F0266A8D9A79C88AF3B5A5D6AFC7A88`.
+- MSI: 153,606,997 bytes; runner SHA-256 `70C5A3E2A877EC59525D7064D4C9F9562B543650C9FA8B3AB3B1EBE0817EAC3A`.
+
+The earlier run's hashes above remain historical and **must not** be used to verify this current package. This run built/published/packaged/uploaded, but did not install, launch or test with Windows peripherals. The download host redirects outside this sandbox's outbound network allowance, so these hashes were read from the CI notices rather than independently computed from downloaded files.
