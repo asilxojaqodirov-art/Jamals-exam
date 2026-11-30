@@ -1,0 +1,16 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Jamals Exam Student (Staging)" Manufacturer="Jamals International Academy" Version="3.0.0.0" UpgradeCode="7a35af8e-40c8-48c4-a62a-8e07a27898d0" Scope="perMachine">
+    <MajorUpgrade DowngradeErrorMessage="A newer version is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Jamals Exam Student">
+        <Component Id="StudentExecutable" Guid="*">
+          <File Id="StudentExe" Source="$(var.PublishDir)\JamalsExam.Student.exe" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Complete" Title="Jamals Exam Student" Level="1">
+      <ComponentRef Id="StudentExecutable" />
+    </Feature>
+  </Package>
+</Wix>

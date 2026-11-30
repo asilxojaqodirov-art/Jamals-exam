@@ -1,0 +1,40 @@
+name: Native Windows student build (staging only)
+on:
+  push:
+    branches: ['arena/d295ab92-jamals-exam']
+    paths:
+      - 'apps/student-native/**'
+      - '.github/workflows/build-native-student.yml'
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build native WPF executable
+        shell: pwsh
+        run: |
+          dotnet build apps/student-native/JamalsExam.Student/JamalsExam.Student.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish apps/student-native/JamalsExam.Student/JamalsExam.Student.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o apps/student-native/publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item apps/student-native/publish/JamalsExam.Student.exe | Select-Object Name,Length
+          Get-FileHash apps/student-native/publish/JamalsExam.Student.exe -Algorithm SHA256
+      - name: Package MSI using WiX
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          wix build apps/student-native/installer/JamalsExam.Student.wxs -arch x64 -d "PublishDir=$((Resolve-Path apps/student-native/publish).Path)" -o apps/student-native/publish/JamalsExam.Student.msi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-FileHash apps/student-native/publish/JamalsExam.Student.msi -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-staging-student-unsigned
+          path: |
+            apps/student-native/publish/JamalsExam.Student.exe
+            apps/student-native/publish/JamalsExam.Student.msi
+          if-no-files-found: error

@@ -1,0 +1,158 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using JamalsExam.Student.Models;
+using JamalsExam.Student.Services;
+using Microsoft.Win32;
+using WinForms = System.Windows.Forms;
+
+namespace JamalsExam.Student.Views;
+public partial class MainWindow : Window
+{
+    private readonly ExamApi? _api;
+    private ExamSession? _session;
+    private ExamQuestion? _question;
+    private int _position;
+    private bool _busy;
+    private readonly DispatcherTimer _clock=new() {Interval=TimeSpan.FromSeconds(1)};
+    private readonly DispatcherTimer _heartbeat=new() {Interval=TimeSpan.FromSeconds(5)};
+    private readonly DispatcherTimer _environment=new() {Interval=TimeSpan.FromSeconds(5)};
+    private HwndSource? _source;
+    private const int HotkeyId=0x6A31, WmHotkey=0x0312, VkSnapshot=0x2C;
+    [DllImport("user32.dll",SetLastError=true)] private static extern bool RegisterHotKey(IntPtr hwnd,int id,uint modifiers,uint virtualKey);
+    [DllImport("user32.dll",SetLastError=true)] private static extern bool UnregisterHotKey(IntPtr hwnd,int id);
+    public MainWindow()
+    {
+        InitializeComponent();
+        Login.StartRequested+=StartAsync;
+        Checks.ProceedRequested+=async ()=>await LoadScreenAsync();
+        Exam.ChoiceRequested+=async choice=>await ChooseAsync(choice);
+        Exam.NextRequested+=async ()=>await NextAsync();
+        _clock.Tick+=async (_,_)=>await TickAsync(); _heartbeat.Tick+=async (_,_)=>await BeatAsync();
+        _environment.Tick+=(_,_)=>CheckEnvironment();
+        _clock.Start();_environment.Start();
+        SourceInitialized+=(_,_)=>{_source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);_source.AddHook(HotkeyHook);RegisterHotKey(_source.Handle,HotkeyId,0,VkSnapshot);};
+        Closed+=(_,_)=>{_clock.Stop();_heartbeat.Stop();_environment.Stop();if(_source!=null){UnregisterHotKey(_source.Handle,HotkeyId);_source.RemoveHook(HotkeyHook);} _api?.Dispose();};
+        try { _api=new ExamApi(); } catch(InvalidOperationException ex) {Login.ShowError(ex.Message);ConnectionStatus.Text="STAGING · Configuration required";}
+        TryClearClipboard();
+        Loaded+=async (_,_)=>await ResumeAsync();
+    }
+    private IntPtr HotkeyHook(IntPtr hwnd,int msg,IntPtr wParam,IntPtr lParam,ref bool handled)
+    { if(msg==WmHotkey && wParam.ToInt32()==HotkeyId) {handled=true;return IntPtr.Zero;} return IntPtr.Zero; }
+    private static void TryClearClipboard() { try {Clipboard.Clear();} catch(ExternalException) { } }
+    protected override void OnActivated(EventArgs e) {base.OnActivated(e);TryClearClipboard();}
+    private void WindowKeyDown(object sender,KeyEventArgs e)
+    {
+        if((Keyboard.Modifiers&(ModifierKeys.Control|ModifierKeys.Windows))!=0 &&
+           (e.Key is Key.C or Key.V or Key.X or Key.P or Key.S or Key.U) || e.Key is Key.F12 or Key.Snapshot)
+        { e.Handled=true;TryClearClipboard(); }
+    }
+    private void ShowOnly(FrameworkElement view)
+    {
+        foreach(var screen in new FrameworkElement[]{Login,Checks,Exam,Break,Result})screen.Visibility=screen==view?Visibility.Visible:Visibility.Collapsed;
+        WatermarkLayer.Visibility=view==Exam?Visibility.Visible:Visibility.Collapsed;
+    }
+    private async void StartAsync(string code)
+    {
+        if(_api==null) {Login.ShowError("Staging public-key configuration is missing.");return;}
+        if(_busy || code.Length!=8) {Login.ShowError("Enter your eight-character code.");return;}
+        _busy=true;Login.SetBusy(true);
+        try { _session=await _api.ClaimAsync(code); _position=0;SessionStore.Save(_session,_position);Checks.SetIdentity($"{_session.Name} · {_session.Group} · {_session.Level} · {_session.Exam} · {_session.Teacher}");ShowOnly(Checks);_heartbeat.Start();ConnectionStatus.Text="STAGING · Connected";CheckEnvironment(); }
+        catch(Exception ex) { Login.ShowError(ex is InvalidOperationException?ex.Message:"Exam service unavailable. Please contact a proctor."); }
+        finally {_busy=false;}
+    }
+    private async Task ResumeAsync()
+    {
+        if(_api==null) return;
+        try
+        {
+            var stored=SessionStore.Load();if(stored==null)return;
+            _session=await _api.ResumeAsync(stored.Token,stored.AttemptId);_position=stored.Position;
+            if(_session.Status!="in_progress") {SessionStore.Clear();Login.ShowError("Your previous attempt was submitted. Ask a proctor for the result.");return;}
+            _heartbeat.Start();await LoadScreenAsync();
+        }
+        catch {SessionStore.Clear();Login.ShowError("Unable to resume. Contact the proctor; do not reuse the code.");}
+    }
+    private async Task LoadScreenAsync()
+    {
+        if(_api==null||_session==null)return;
+        if(_session.Module=="break") {ShowOnly(Break);return;}
+        try
+        {
+            _question=await _api.QuestionAsync(_session.Token,_position);
+            Exam.SetQuestion(_question,ModuleTitle(_session.Module),$"{_session.Name} · {_session.Group} · {_session.Exam} · {_session.Teacher}");
+            ShowOnly(Exam);DrawWatermark();
+        }
+        catch {Exam.ShowError("Question unavailable. Contact the proctor.");}
+    }
+    private static string ModuleTitle(string module)=>module switch {"eng1"=>"Reading & Writing · Module 1","eng2"=>"Reading & Writing · Module 2","math1"=>"Math · Module 1","math2"=>"Math · Module 2",_=>"Exam"};
+    private async Task ChooseAsync(int choice)
+    {
+        if(_busy||_api==null||_session==null||_question==null)return;
+        _busy=true;
+        try {await _api.AnswerAsync(_session.Token,_position,choice);Exam.SetSelection(choice);}
+        catch {Exam.ShowError("Answer not saved. Retry or contact a proctor.");}
+        finally {_busy=false;}
+    }
+    private async Task NextAsync()
+    {
+        if(_busy||_api==null||_session==null||_question==null)return;
+        _busy=true;
+        try
+        {
+            if(_position+1<_question.Count) { _position++;SessionStore.Save(_session,_position);await LoadScreenAsync();return; }
+            if(Remaining(_session)>TimeSpan.Zero) {Exam.ShowError("Wait for the server module timer.");return;}
+            if(_session.Module=="math2") {var score=await _api.SubmitAsync(_session.Token);SessionStore.Clear();_heartbeat.Stop();Result.Show(score);ShowOnly(Result);return;}
+            await _api.AdvanceAsync(_session.Token);_session=await _api.ResumeAsync(_session.Token,_session.AttemptId);
+            _position=0;SessionStore.Save(_session,0);await LoadScreenAsync();
+        }
+        catch {Exam.ShowError("The server did not advance the module. Check the timer and contact a proctor.");}
+        finally {_busy=false;}
+    }
+    private static TimeSpan Remaining(ExamSession s)
+    {
+        var length=s.Module switch {"eng1" or "eng2"=>TimeSpan.FromMinutes(32),"math1" or "math2"=>TimeSpan.FromMinutes(35),"break"=>TimeSpan.FromMinutes(10),_=>TimeSpan.Zero};
+        return length-(DateTimeOffset.UtcNow-s.ModuleStartedAt);
+    }
+    private async Task TickAsync()
+    {
+        if(_session==null)return;
+        var remaining=Remaining(_session);
+        if(_session.Module=="break") {Break.SetRemaining(remaining);if(remaining<=TimeSpan.Zero && !_busy && _api!=null)
+        { _busy=true;try {await _api.AdvanceAsync(_session.Token);_session=await _api.ResumeAsync(_session.Token,_session.AttemptId);_position=0;SessionStore.Save(_session,0);await LoadScreenAsync();}catch{Break.ShowError("Still waiting for the server break timer. Retrying…");}finally{_busy=false;} } }
+        else {Exam.SetRemaining(remaining);if(remaining<=TimeSpan.Zero && _question!=null && !_busy && _question.Position+1==_question.Count)await NextAsync();}
+        if(DateTimeOffset.UtcNow.Second%10==0 && WatermarkLayer.Visibility==Visibility.Visible)DrawWatermark();
+    }
+    private async Task BeatAsync()
+    {
+        if(_session==null||_api==null)return;
+        try {ConnectionStatus.Text=await _api.HeartbeatAsync(_session.Token)?"STAGING · Connected":"STAGING · Session inactive";}
+        catch {ConnectionStatus.Text="STAGING · Reconnecting";}
+    }
+    private void DrawWatermark()
+    {
+        WatermarkLayer.Children.Clear();if(_session==null||_question==null)return;
+        var stamp=$"{_session.Name} | {_session.Code} | {DateTime.Now:HH:mm:ss} | {_question.Id}";
+        var offset=(DateTimeOffset.UtcNow.ToUnixTimeSeconds()/10%3)*28;
+        for(var row=0;row<5;row++)for(var col=0;col<4;col++)
+        {
+            var text=new TextBlock {Text=stamp,FontSize=13,Foreground=Brushes.LightGreen,RenderTransform=new RotateTransform(-12),Width=430,TextTrimming=TextTrimming.CharacterEllipsis};
+            Canvas.SetLeft(text,col*430+offset-80);Canvas.SetTop(text,row*155+offset);WatermarkLayer.Children.Add(text);
+        }
+    }
+    private void CheckEnvironment()
+    {
+        if(_session==null)return;
+        if(WinForms.Screen.AllScreens.Length>1) ConnectionStatus.Text="Second monitor detected — disconnect it; proctor review";
+        // Never kill arbitrary system/user processes. This warning is local evidence only.
+        if(Process.GetProcessesByName("notepad").Length>0) ConnectionStatus.Text="Another app detected — close it; proctor review";
+        try {var bios=Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS","SystemManufacturer","")?.ToString()??"";
+            if(new[]{"vmware","virtualbox","qemu","hyper-v"}.Any(x=>bios.Contains(x,StringComparison.OrdinalIgnoreCase))) ConnectionStatus.Text="Virtual environment suspected — proctor review";
+        } catch { /* lack of registry access is not a penalty */ }
+    }
+}

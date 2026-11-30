@@ -1,0 +1,15 @@
+<Window x:Class="JamalsExam.Student.Views.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:JamalsExam.Student.Views" Title="Jamals Exam — Staging" WindowState="Maximized" WindowStyle="None" ResizeMode="NoResize" Background="{StaticResource Background}" PreviewKeyDown="WindowKeyDown">
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="62"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Border Background="#101A16" Grid.Row="0" Padding="24,16"><TextBlock Text="JAMALS  /  INTERNATIONAL ACADEMY" FontWeight="Bold" FontSize="17" Foreground="{StaticResource Accent}"/></Border>
+    <Grid Grid.Row="1">
+      <local:LoginView x:Name="Login"/>
+      <local:ChecksView x:Name="Checks" Visibility="Collapsed"/>
+      <local:ExamView x:Name="Exam" Visibility="Collapsed"/>
+      <local:BreakView x:Name="Break" Visibility="Collapsed"/>
+      <local:ResultView x:Name="Result" Visibility="Collapsed"/>
+    </Grid>
+    <Canvas x:Name="WatermarkLayer" Grid.RowSpan="2" IsHitTestVisible="False" Opacity="0.18" ClipToBounds="True" Visibility="Collapsed"/>
+    <Border Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#24362F" Padding="10,6" Margin="10" CornerRadius="6"><TextBlock x:Name="ConnectionStatus" Text="STAGING · Offline checks pending" FontSize="12" Foreground="{StaticResource Muted}"/></Border>
+  </Grid>
+</Window>
