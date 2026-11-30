@@ -43,7 +43,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $log = Join-Path (Split-Path $exe) TEST-LOG.txt
           if (-not (Test-Path $log)) { throw 'Native test did not write TEST-LOG.txt' }
-          Get-Content $log
+          Get-Content $log | ForEach-Object { Write-Host "::notice title=Native headless check::$_" }
           if (Select-String -Path $log -Pattern ': FAIL') { throw 'Native test failure' }
       - uses: actions/upload-artifact@v4
         with:

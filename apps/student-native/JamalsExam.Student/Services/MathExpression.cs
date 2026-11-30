@@ -13,7 +13,7 @@ public sealed class MathExpression
     }
     private bool Eat(char c){if(_at<_input.Length&&_input[_at]==c){_at++;return true;}return false;}
     private double Sum(){var v=Product();while(true){if(Eat('+'))v+=Product();else if(Eat('-'))v-=Product();else return v;}}
-    private double Product(){var v=Signed();while(true){if(Eat('*'))v*=Signed();else if(Eat('/'))v/=Signed();else return v;}}
+    private double Product(){var v=Signed();while(true){if(Eat('*'))v*=Signed();else if(Eat('/'))v/=Signed();else if(_at<_input.Length && (_input[_at]=='x'||_input[_at]=='('))v*=Signed();else return v;}}
     private double Signed(){if(Eat('+'))return Signed();if(Eat('-'))return -Signed();return Power();}
     private double Power(){var v=Atom();if(Eat('^'))v=Math.Pow(v,Signed());return v;}
     private double Atom()

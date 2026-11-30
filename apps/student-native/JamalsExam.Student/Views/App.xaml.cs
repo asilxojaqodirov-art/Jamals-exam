@@ -22,6 +22,7 @@ public partial class App : Application
                 Check("Calculator square root",MathExpression.Evaluate("√(16)")==4);
                 Check("Calculator division zero",Throws(()=>MathExpression.Evaluate("1/0")));
                 Check("Graph five-level gate",new[]{"Foundation","Bootcamp","Bootcamp 4 oylik","Pre-SAT"}.All(level=>!ExamCapabilities.Graph(level,"math1")) && ExamCapabilities.Graph("Advanced SAT","math1") && !ExamCapabilities.Calculator("eng1") && !ExamCapabilities.Graph("Advanced SAT","eng1"));
+                Check("Graph implicit 2x+1",MathExpression.Evaluate("2x+1",3)==7);
                 Check("Graph parabola table",new[]{-2,-1,0,1,2}.All(x=>MathExpression.Evaluate("x^2",x)==x*x));
                 var board=new BlackboardView();
                 Check("Blackboard WPF construction",board!=null);
