@@ -90,6 +90,11 @@ public partial class App : Application
             var code=Environment.GetEnvironmentVariable("STAGING_TEST_CODE");
             var url=Environment.GetEnvironmentVariable("STAGING_SUPABASE_URL");
             var key=Environment.GetEnvironmentVariable("STAGING_SUPABASE_ANON_KEY");
+            if(!uiOnly)
+            {
+                var host=Uri.TryCreate(url,UriKind.Absolute,out var parsed)?parsed.Host:"(invalid URL)";
+                lines.Add($"Staging host: {host}; code length: {code?.Length ?? 0}");
+            }
             if(uiOnly)lines.Add("Live staging checks: SKIP - UI regression mode (separate required-secret CI step)");
             else if(string.IsNullOrWhiteSpace(code)||string.IsNullOrWhiteSpace(url)||string.IsNullOrWhiteSpace(key))
             {
