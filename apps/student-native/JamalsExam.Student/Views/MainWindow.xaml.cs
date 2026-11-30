@@ -38,6 +38,8 @@ public partial class MainWindow : Window
         _clock.Tick+=async (_,_)=>await TickAsync(); _heartbeat.Tick+=async (_,_)=>await BeatAsync();
         _environment.Tick+=(_,_)=>CheckEnvironment();
         _clock.Start();_environment.Start();
+        Blackboard.CloseRequested+=()=>SetBlackboard(false);
+        Blackboard.ExpandedChanged+=expanded=>{if(Blackboard.Visibility!=Visibility.Visible)return;Exam.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;BlackboardWidth.Width=expanded?new GridLength(1,GridUnitType.Star):new GridLength(420);};
         SourceInitialized+=(_,_)=>{_source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);_source.AddHook(HotkeyHook);RegisterHotKey(_source.Handle,HotkeyId,0,VkSnapshot);};
         Closed+=(_,_)=>{_clock.Stop();_heartbeat.Stop();_environment.Stop();if(_source!=null){UnregisterHotKey(_source.Handle,HotkeyId);_source.RemoveHook(HotkeyHook);} _api?.Dispose();_microphone.Dispose();};
         try { _api=new ExamApi(); } catch(InvalidOperationException ex) {Login.ShowError(ex.Message);ConnectionStatus.Text="STAGING · Configuration required";}
@@ -58,6 +60,9 @@ public partial class MainWindow : Window
     {
         foreach(var screen in new FrameworkElement[]{Login,Checks,Exam,Break,Result})screen.Visibility=screen==view?Visibility.Visible:Visibility.Collapsed;
         WatermarkLayer.Visibility=view==Exam?Visibility.Visible:Visibility.Collapsed;
+        BlackboardButton.Visibility=view==Exam?Visibility.Visible:Visibility.Collapsed;
+        CalculatorButton.Visibility=view==Exam && _session?.Module is "math1" or "math2"?Visibility.Visible:Visibility.Collapsed;
+        if(view!=Exam)SetBlackboard(false);
     }
     private async void StartAsync(string code)
     {
@@ -90,9 +95,19 @@ public partial class MainWindow : Window
         {
             _question=await _api.QuestionAsync(_session.Token,_position);
             Exam.SetQuestion(_question,ModuleTitle(_session.Module),$"{_session.Name} · {_session.Group} · {_session.Exam} · {_session.Teacher}");
+            Blackboard.Open(_session.AttemptId,_session.Module,_position);
             ShowOnly(Exam);DrawWatermark();
         }
         catch {Exam.ShowError("Question unavailable. Contact the proctor.");}
+    }
+    private void ToggleBlackboard(object sender,RoutedEventArgs e)=>SetBlackboard(Blackboard.Visibility!=Visibility.Visible);
+    private void SetBlackboard(bool open)
+    {
+        if(!open)Blackboard.Save();
+        Blackboard.Visibility=open?Visibility.Visible:Visibility.Collapsed;
+        BlackboardWidth.Width=new GridLength(open?420:0);
+        if(_session!=null && _question!=null && open)Blackboard.Open(_session.AttemptId,_session.Module,_position);
+        if(Exam.Visibility==Visibility.Collapsed && _session?.Module!="break")Exam.Visibility=Visibility.Visible;
     }
     private static string ModuleTitle(string module)=>module switch {"eng1"=>"Reading & Writing · Module 1","eng2"=>"Reading & Writing · Module 2","math1"=>"Math · Module 1","math2"=>"Math · Module 2",_=>"Exam"};
     private async Task ChooseAsync(int choice)

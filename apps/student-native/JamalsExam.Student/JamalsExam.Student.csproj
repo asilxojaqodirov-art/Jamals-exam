@@ -23,5 +23,6 @@
     <Page Include="Views/ExamView.xaml"/>
     <Page Include="Views/BreakView.xaml"/>
     <Page Include="Views/ResultView.xaml"/>
+    <Page Include="Views/BlackboardView.xaml"/>
   </ItemGroup>
 </Project>
