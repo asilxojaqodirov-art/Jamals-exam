@@ -142,9 +142,11 @@ public partial class MainWindow : Window
         try
         {
             Blackboard.Save();
+            var previous=_position;
             _position--;
-            SessionStore.Save(_session,_position);
             await LoadScreenAsync();
+            if(_question?.Position!=_position){_position=previous;return;}
+            SessionStore.Save(_session,_position);
         }
         catch(Exception ex){ClientDiagnostics.Write("Back question",ex);Exam.ShowError("Could not open the previous question. Contact the proctor.");}
         finally{_busy=false;}
@@ -155,7 +157,16 @@ public partial class MainWindow : Window
         _busy=true;
         try
         {
-            if(_position+1<_question.Count) { Blackboard.Save();_position++;SessionStore.Save(_session,_position);await LoadScreenAsync();return; }
+            if(_position+1<_question.Count)
+            {
+                Blackboard.Save();
+                var previous=_position;
+                _position++;
+                await LoadScreenAsync();
+                if(_question?.Position!=_position){_position=previous;return;}
+                SessionStore.Save(_session,_position);
+                return;
+            }
             if(Remaining(_session)<=TimeSpan.Zero){_busy=false;await CompleteModuleAsync();return;}
             else Exam.ShowError("Module timer is still running. Review your answers or wait for the timer.");
         }
