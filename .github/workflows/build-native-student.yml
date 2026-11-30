@@ -39,8 +39,7 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Resolve-Path apps/student-native/publish/JamalsExam.Student.exe).Path
-          & $exe --ui-regression-mode
-          $testExit = $LASTEXITCODE
+          $testExit = (Start-Process -FilePath $exe -ArgumentList "--ui-regression-mode" -Wait -PassThru).ExitCode
           $log = Join-Path (Split-Path $exe) TEST-LOG-UI.txt
           if (-not (Test-Path $log)) { Write-Host '::error title=UI regression::TEST-LOG-UI.txt missing; executable exited before writing its first log line'; throw 'UI regression log missing' }
           Get-Content $log
@@ -57,8 +56,7 @@ jobs:
         shell: pwsh
         run: |
           $exe = (Resolve-Path apps/student-native/publish/JamalsExam.Student.exe).Path
-          & $exe --test-mode
-          $testExit = $LASTEXITCODE
+          $testExit = (Start-Process -FilePath $exe -ArgumentList "--test-mode" -Wait -PassThru).ExitCode
           $log = Join-Path (Split-Path $exe) TEST-LOG.txt
           if (-not (Test-Path $log)) { throw 'Native test did not write TEST-LOG.txt' }
           Get-Content $log | ForEach-Object { Write-Host "::notice title=Native headless check::$_" }
