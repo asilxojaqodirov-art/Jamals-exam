@@ -13,8 +13,8 @@ public sealed class ExamApi : IDisposable
     public ExamApi()
     {
         var url = Environment.GetEnvironmentVariable("JAMALS_SUPABASE_URL") ?? "https://uapviogjpcxhotqfayvj.supabase.co";
-        // Publishable project key is intentionally public; no privileged credential is included.
-        var key = Environment.GetEnvironmentVariable("JAMALS_SUPABASE_ANON_KEY") ?? "sb_publishable_sH3iNMxrTZDkECLIAt9sgw_DfaHldE2";
+        // Staging anon JWT is intentionally public; no privileged credential is included.
+        var key = Environment.GetEnvironmentVariable("JAMALS_SUPABASE_ANON_KEY") ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhcHZpb2dqcGN4aG90cWZheXZqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NzIyMDgsImV4cCI6MjExMTU0ODIwOH0._7BOCZZzA3hcCm-qLMs9vmU5QkPiSSbeIircHlRKjCI";
         if (!Uri.TryCreate(url,UriKind.Absolute,out var uri) || uri.Scheme != Uri.UriSchemeHttps || uri.Host != "uapviogjpcxhotqfayvj.supabase.co")
             throw new InvalidOperationException("Only the isolated staging endpoint is supported in this build.");
         if (string.IsNullOrWhiteSpace(key) || key.StartsWith("sb_secret_",StringComparison.OrdinalIgnoreCase))

@@ -22,7 +22,9 @@ jobs:
           dotnet publish apps/student-native/JamalsExam.Student/JamalsExam.Student.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o apps/student-native/publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item apps/student-native/publish/JamalsExam.Student.exe | Select-Object Name,Length
-          Get-FileHash apps/student-native/publish/JamalsExam.Student.exe -Algorithm SHA256
+          $exe = Get-Item apps/student-native/publish/JamalsExam.Student.exe
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          Write-Host "::notice title=EXE size and SHA256::bytes=$($exe.Length) sha256=$hash"
       - name: Package MSI using WiX
         shell: pwsh
         run: |
@@ -30,7 +32,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           wix build apps/student-native/installer/JamalsExam.Student.wxs -arch x64 -d "PublishDir=$((Resolve-Path apps/student-native/publish).Path)" -o apps/student-native/publish/JamalsExam.Student.msi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-FileHash apps/student-native/publish/JamalsExam.Student.msi -Algorithm SHA256
+          $msi = Get-Item apps/student-native/publish/JamalsExam.Student.msi
+          $hash = (Get-FileHash $msi.FullName -Algorithm SHA256).Hash
+          Write-Host "::notice title=MSI size and SHA256::bytes=$($msi.Length) sha256=$hash"
       - uses: actions/upload-artifact@v4
         with:
           name: native-staging-student-unsigned
