@@ -64,7 +64,9 @@ public partial class MainWindow : Window
         if(_api==null) {Login.ShowError("Staging public-key configuration is missing.");return;}
         if(_busy || code.Length!=8) {Login.ShowError("Enter your eight-character code.");return;}
         _busy=true;Login.SetBusy(true);
-        try { _session=await _api.ClaimAsync(code); _position=0;SessionStore.Save(_session,_position);Checks.SetIdentity($"{_session.Name} · {_session.Group} · {_session.Level} · {_session.Exam} · {_session.Teacher}");_microphoneReady=_microphone.TryOpen();if(!_microphoneReady)Checks.SetMicrophoneUnavailable();ShowOnly(Checks);_heartbeat.Start();ConnectionStatus.Text="STAGING · Connected";CheckEnvironment(); }
+        try { _session=await _api.ClaimAsync(code); _position=0;SessionStore.Save(_session,_position);Checks.SetIdentity($"{_session.Name} · {_session.Group} · {_session.Level} · {_session.Exam} · {_session.Teacher}");_microphoneReady=_microphone.TryOpen();if(!_microphoneReady)Checks.SetMicrophoneUnavailable();ShowOnly(Checks);_heartbeat.Start();ConnectionStatus.Text="STAGING · Connected";CheckEnvironment();
+            var tokenService=await _api.MediaTokenAvailableAsync(_session.Token);
+            Checks.SetTransmissionStatus(tokenService?"Media token service responded; native transmission is not implemented — heartbeat only.":"Live transmission not configured — heartbeat only; no camera penalty."); }
         catch(Exception ex) { Login.ShowError(ex is InvalidOperationException?ex.Message:"Exam service unavailable. Please contact a proctor."); }
         finally {_busy=false;}
     }

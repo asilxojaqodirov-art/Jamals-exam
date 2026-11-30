@@ -10,6 +10,7 @@ public sealed class ExamApi : IDisposable
 {
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
     private readonly string _endpoint;
+    private readonly string _functionsEndpoint;
     public ExamApi()
     {
         var url = Environment.GetEnvironmentVariable("JAMALS_SUPABASE_URL") ?? "https://uapviogjpcxhotqfayvj.supabase.co";
@@ -20,6 +21,7 @@ public sealed class ExamApi : IDisposable
         if (string.IsNullOrWhiteSpace(key) || key.StartsWith("sb_secret_",StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Set JAMALS_SUPABASE_ANON_KEY to the staging publishable key, never a privileged key.");
         _endpoint = uri.ToString().TrimEnd('/')+"/rest/v1/rpc/";
+        _functionsEndpoint = uri.ToString().TrimEnd('/')+"/functions/v1/livekit-token";
         _http.DefaultRequestHeaders.Add("apikey",key);
         _http.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",key);
     }
@@ -64,5 +66,17 @@ public sealed class ExamApi : IDisposable
     }
     public async Task<bool> HeartbeatAsync(string token,CancellationToken ct=default)
     { using var json=await PostAsync("jamals_heartbeat",new { p_token=token },ct);return json.RootElement.TryGetProperty("ok",out var ok)&&ok.GetBoolean(); }
+    public async Task<bool> MediaTokenAvailableAsync(string attemptToken,CancellationToken ct=default)
+    {
+        try
+        {
+            using var response=await _http.PostAsync(_functionsEndpoint,new StringContent(
+                JsonSerializer.Serialize(new { attempt_token=attemptToken }),Encoding.UTF8,"application/json"),ct);
+            // Joining a room requires a reviewed native media SDK and a publish-only grant.
+            // A token alone never implies video/audio/screen transmission has started.
+            return response.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
     public void Dispose()=>_http.Dispose();
 }
