@@ -19,6 +19,8 @@ public partial class MainWindow : Window
     private ExamQuestion? _question;
     private int _position;
     private bool _busy;
+    private readonly MicrophoneMeter _microphone=new();
+    private bool _microphoneReady;
     private readonly DispatcherTimer _clock=new() {Interval=TimeSpan.FromSeconds(1)};
     private readonly DispatcherTimer _heartbeat=new() {Interval=TimeSpan.FromSeconds(5)};
     private readonly DispatcherTimer _environment=new() {Interval=TimeSpan.FromSeconds(5)};
@@ -37,7 +39,7 @@ public partial class MainWindow : Window
         _environment.Tick+=(_,_)=>CheckEnvironment();
         _clock.Start();_environment.Start();
         SourceInitialized+=(_,_)=>{_source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);_source.AddHook(HotkeyHook);RegisterHotKey(_source.Handle,HotkeyId,0,VkSnapshot);};
-        Closed+=(_,_)=>{_clock.Stop();_heartbeat.Stop();_environment.Stop();if(_source!=null){UnregisterHotKey(_source.Handle,HotkeyId);_source.RemoveHook(HotkeyHook);} _api?.Dispose();};
+        Closed+=(_,_)=>{_clock.Stop();_heartbeat.Stop();_environment.Stop();if(_source!=null){UnregisterHotKey(_source.Handle,HotkeyId);_source.RemoveHook(HotkeyHook);} _api?.Dispose();_microphone.Dispose();};
         try { _api=new ExamApi(); } catch(InvalidOperationException ex) {Login.ShowError(ex.Message);ConnectionStatus.Text="STAGING · Configuration required";}
         TryClearClipboard();
         Loaded+=async (_,_)=>await ResumeAsync();
@@ -62,7 +64,7 @@ public partial class MainWindow : Window
         if(_api==null) {Login.ShowError("Staging public-key configuration is missing.");return;}
         if(_busy || code.Length!=8) {Login.ShowError("Enter your eight-character code.");return;}
         _busy=true;Login.SetBusy(true);
-        try { _session=await _api.ClaimAsync(code); _position=0;SessionStore.Save(_session,_position);Checks.SetIdentity($"{_session.Name} · {_session.Group} · {_session.Level} · {_session.Exam} · {_session.Teacher}");ShowOnly(Checks);_heartbeat.Start();ConnectionStatus.Text="STAGING · Connected";CheckEnvironment(); }
+        try { _session=await _api.ClaimAsync(code); _position=0;SessionStore.Save(_session,_position);Checks.SetIdentity($"{_session.Name} · {_session.Group} · {_session.Level} · {_session.Exam} · {_session.Teacher}");_microphoneReady=_microphone.TryOpen();if(!_microphoneReady)Checks.SetMicrophoneUnavailable();ShowOnly(Checks);_heartbeat.Start();ConnectionStatus.Text="STAGING · Connected";CheckEnvironment(); }
         catch(Exception ex) { Login.ShowError(ex is InvalidOperationException?ex.Message:"Exam service unavailable. Please contact a proctor."); }
         finally {_busy=false;}
     }
@@ -122,6 +124,7 @@ public partial class MainWindow : Window
     private async Task TickAsync()
     {
         if(_session==null)return;
+        if(Checks.Visibility==Visibility.Visible && _microphoneReady)Checks.SetMicrophoneLevel(_microphone.Level);
         var remaining=Remaining(_session);
         if(_session.Module=="break") {Break.SetRemaining(remaining);if(remaining<=TimeSpan.Zero && !_busy && _api!=null)
         { _busy=true;try {await _api.AdvanceAsync(_session.Token);_session=await _api.ResumeAsync(_session.Token,_session.AttemptId);_position=0;SessionStore.Save(_session,0);await LoadScreenAsync();}catch{Break.ShowError("Still waiting for the server break timer. Retrying…");}finally{_busy=false;} } }
