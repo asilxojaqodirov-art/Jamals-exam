@@ -113,14 +113,10 @@ public partial class App : Application
                         var session=await api.ClaimAsync(code);
                         var question=await api.QuestionAsync(session.Token,0);
                         await api.AnswerAsync(session.Token,0,0);
-                        if(question.Count>1)
-                        {
-                            var second=await api.QuestionAsync(session.Token,1);
-                            await api.AnswerAsync(session.Token,1,0);
-                        }
-                        return question.Count>1 && await api.HeartbeatAsync(session.Token);
+                        var saved=await api.QuestionAsync(session.Token,0);
+                        return saved.Selected==0 && await api.HeartbeatAsync(session.Token);
                     }).GetAwaiter().GetResult();
-                    Check("Live claim and two answers",verified);
+                    Check("Live claim and one saved answer",verified);
                     lines.Add("Live finish: SKIP - server enforces 32+32+10+35+35 minutes; no privileged timer bypass in student client");
                 }
                 catch(Exception ex)

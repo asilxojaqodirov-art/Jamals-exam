@@ -32,6 +32,15 @@ public sealed class ExamApi : IDisposable
         if (!response.IsSuccessStatusCode) throw new HttpRequestException($"Exam service rejected {rpc} ({(int)response.StatusCode}).");
         return JsonDocument.Parse(text);
     }
+    private async Task PostVoidAsync(string rpc,object parameters,CancellationToken ct=default)
+    {
+        using var request=new HttpRequestMessage(HttpMethod.Post,_endpoint+rpc) {
+            Content=new StringContent(JsonSerializer.Serialize(parameters),Encoding.UTF8,"application/json") };
+        using var response=await _http.SendAsync(request,ct);
+        if(!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"Exam service rejected {rpc} ({(int)response.StatusCode}).");
+        // PostgreSQL void RPCs can return an empty response body. Do not JSON-parse it.
+    }
     private static string Str(JsonElement e,string property,string fallback="") =>
         e.TryGetProperty(property,out var value)&&value.ValueKind!=JsonValueKind.Null?value.ToString():fallback;
     private static DateTimeOffset Started(JsonElement e) => DateTimeOffset.TryParse(Str(e,"module_started_at"),out var result)?result:DateTimeOffset.UtcNow;
@@ -53,7 +62,7 @@ public sealed class ExamApi : IDisposable
         return new ExamQuestion(Str(e,"id"),Str(e,"module"),e.GetProperty("position").GetInt32(),e.GetProperty("count").GetInt32(),Str(e,"section"),Str(e,"prompt"),Str(e,"passage"),e.GetProperty("options").EnumerateArray().Select(x=>x.ToString()).ToArray(),e.TryGetProperty("selected",out var selected)&&selected.ValueKind==JsonValueKind.Number?selected.GetInt32():null);
     }
     public async Task AnswerAsync(string token,int position,int choice,CancellationToken ct=default)
-    { using var _=await PostAsync("jamals_answer",new { p_token=token,p_position=position,p_selected=choice },ct); }
+    { await PostVoidAsync("jamals_answer",new { p_token=token,p_position=position,p_selected=choice },ct); }
     public async Task<string> AdvanceAsync(string token,CancellationToken ct=default)
     { using var json=await PostAsync("jamals_advance",new { p_token=token },ct);return json.RootElement.GetString()??""; }
     public async Task<ExamScore> SubmitAsync(string token,CancellationToken ct=default)
