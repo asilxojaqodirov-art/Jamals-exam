@@ -2,7 +2,8 @@
 // in the Supabase Edge Function environment; GitHub Actions secrets are NOT inherited here.
 const staging = 'https://uapviogjpcxhotqfayvj.supabase.co';
 const reply = (status: number, payload: object) => new Response(JSON.stringify(payload), {
-  status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+  status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*',
+    'access-control-allow-headers': 'authorization,apikey,content-type' },
 });
 function base64url(bytes: Uint8Array): string {
   let out = ''; for (const byte of bytes) out += String.fromCharCode(byte);
@@ -21,8 +22,9 @@ async function token(key: string, secret: string, room: string, identity: string
   return `${data}.${base64url(new Uint8Array(await crypto.subtle.sign('HMAC', hmac, new TextEncoder().encode(data))))}`;
 }
 Deno.serve(async (request) => {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,apikey,content-type' } });
   if (request.method !== 'POST') return reply(405, { error: 'METHOD_NOT_ALLOWED' });
-  const url = Deno.env.get('SUPABASE_URL');
+  const url = Deno.env.get('SUPABASE_URL')?.replace(/\/$/, '');
   if (url !== staging) return reply(503, { error: 'STAGING_ONLY' });
   const lkUrl = Deno.env.get('LIVEKIT_URL');
   const key = Deno.env.get('LIVEKIT_API_KEY');
