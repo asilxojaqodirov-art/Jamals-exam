@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private ExamQuestion? _question;
     private int _position;
     private bool _busy;
+    private bool _allowClose;
     private string? _claimedCode;
     private readonly MicrophoneMeter _microphone=new();
     private bool _microphoneReady;
@@ -49,6 +50,25 @@ public partial class MainWindow : Window
         Blackboard.CloseRequested+=()=>SetBlackboard(false);
         Blackboard.ExpandedChanged+=expanded=>{if(Blackboard.Visibility!=Visibility.Visible)return;Exam.Visibility=expanded?Visibility.Collapsed:Visibility.Visible;BlackboardWidth.Width=expanded?new GridLength(1,GridUnitType.Star):new GridLength(420);};
         SourceInitialized+=(_,_)=>{_source=HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);_source.AddHook(HotkeyHook);RegisterHotKey(_source.Handle,HotkeyId,0,VkSnapshot);};
+        Closing+=async (_,e)=>
+        {
+            if(_allowClose||_session==null||_session.Status!="in_progress")return;
+            e.Cancel=true;
+            _allowClose=true;
+            try
+            {
+                if(_api==null||!await _api.AbortAsync(_session.Token,"window_close"))throw new InvalidOperationException("Abort was not confirmed by the staging server");
+                SessionStore.Clear();_heartbeat.Stop();_session=null;
+                ClientDiagnostics.Write("ABORTED via window close",new OperationCanceledException());
+                Close();
+            }
+            catch(Exception ex)
+            {
+                _allowClose=false;
+                ClientDiagnostics.Write("Abort failed",ex);
+                ConnectionStatus.Text="Could not confirm exam end. Reconnecting; contact a proctor.";
+            }
+        };
         Closed+=(_,_)=>{_clock.Stop();_heartbeat.Stop();_environment.Stop();if(_source!=null){UnregisterHotKey(_source.Handle,HotkeyId);_source.RemoveHook(HotkeyHook);} _api?.Dispose();_microphone.Dispose();};
         try { _api=new ExamApi(); } catch(InvalidOperationException ex) {Login.ShowError(ex.Message);ConnectionStatus.Text="STAGING · Configuration required";}
         TryClearClipboard();

@@ -71,6 +71,11 @@ public sealed class ExamApi : IDisposable
         decimal Number(string key)=>e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.Number?v.GetDecimal():0;
         return new ExamScore(Str(e,"result"),Number("reading"),Number("writing"),Number("math"),Number("total"));
     }
+    public async Task<bool> AbortAsync(string token,string reason,CancellationToken ct=default)
+    {
+        using var json=await PostAsync("jamals_abort",new {p_token=token,p_reason=reason},ct);
+        return Str(json.RootElement,"status")=="abandoned" && Str(json.RootElement,"result")=="FAIL";
+    }
     public async Task<bool> HeartbeatAsync(string token,CancellationToken ct=default)
     { using var json=await PostAsync("jamals_heartbeat",new { p_token=token },ct);return json.RootElement.TryGetProperty("ok",out var ok)&&ok.GetBoolean(); }
     public async Task<bool> MediaTokenAvailableAsync(string attemptToken,CancellationToken ct=default)

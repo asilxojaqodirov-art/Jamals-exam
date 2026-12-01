@@ -114,9 +114,13 @@ public partial class App : Application
                         var question=await api.QuestionAsync(session.Token,0);
                         await api.AnswerAsync(session.Token,0,0);
                         var saved=await api.QuestionAsync(session.Token,0);
-                        return saved.Selected==0 && await api.HeartbeatAsync(session.Token);
+                        var persisted=saved.Selected==0 && await api.HeartbeatAsync(session.Token);
+                        if(!persisted) return false;
+                        if(!await api.AbortAsync(session.Token,"test_mode"))return false;
+                        var ended=await api.ResumeAsync(session.Token,session.AttemptId);
+                        return ended.Status=="abandoned" && ended.Result=="FAIL";
                     }).GetAwaiter().GetResult();
-                    Check("Live claim and one saved answer",verified);
+                    Check("Live claim, saved answer and server test-mode abort",verified);
                     lines.Add("Live finish: SKIP - server enforces 32+32+10+35+35 minutes; no privileged timer bypass in student client");
                 }
                 catch(Exception ex)
