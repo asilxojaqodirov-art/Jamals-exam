@@ -90,5 +90,24 @@ public sealed class ExamApi : IDisposable
         }
         catch { return false; }
     }
+    public async Task<bool> VerifyMediaTokenAsync(string attemptToken,string attemptId,CancellationToken ct=default)
+    {
+        using var response=await _http.PostAsync(_functionsEndpoint,new StringContent(
+            JsonSerializer.Serialize(new { attempt_token=attemptToken }),Encoding.UTF8,"application/json"),ct);
+        if(!response.IsSuccessStatusCode)throw new HttpRequestException($"Media token endpoint returned HTTP {(int)response.StatusCode}");
+        using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var root=json.RootElement;
+        var jwt=Str(root,"token");
+        if(Str(root,"room")!=attemptId || !Str(root,"url").StartsWith("wss://",StringComparison.Ordinal))return false;
+        var parts=jwt.Split('.');if(parts.Length!=3 || parts[2].Length<32)return false;
+        var payload=parts[1].Replace('-','+').Replace('_','/');
+        payload=payload.PadRight((payload.Length+3)/4*4,'=');
+        using var claims=JsonDocument.Parse(Convert.FromBase64String(payload));
+        var c=claims.RootElement;var video=c.GetProperty("video");
+        return Str(c,"sub")=="student-"+attemptId && Str(video,"room")==attemptId &&
+               video.GetProperty("roomJoin").GetBoolean() && video.GetProperty("canPublish").GetBoolean() &&
+               !video.GetProperty("canSubscribe").GetBoolean() && !video.GetProperty("canPublishData").GetBoolean() &&
+               c.GetProperty("exp").GetInt64()>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    }
     public void Dispose()=>_http.Dispose();
 }

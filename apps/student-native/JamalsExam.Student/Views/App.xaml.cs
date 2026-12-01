@@ -111,6 +111,8 @@ public partial class App : Application
                     {
                         using var api=new ExamApi();
                         var session=await api.ClaimAsync(code);
+                        var media=await api.VerifyMediaTokenAsync(session.Token,session.AttemptId);
+                        if(!media)throw new InvalidOperationException("Media token did not have the expected publish-only claims");
                         var question=await api.QuestionAsync(session.Token,0);
                         await api.AnswerAsync(session.Token,0,0);
                         var saved=await api.QuestionAsync(session.Token,0);
@@ -120,7 +122,7 @@ public partial class App : Application
                         var ended=await api.ResumeAsync(session.Token,session.AttemptId);
                         return ended.Status=="abandoned" && ended.Result=="FAIL";
                     }).GetAwaiter().GetResult();
-                    Check("Live claim, saved answer and server test-mode abort",verified);
+                    Check("Live token claims, saved answer and server test-mode abort",verified);
                     lines.Add("Live finish: SKIP - server enforces 32+32+10+35+35 minutes; no privileged timer bypass in student client");
                 }
                 catch(Exception ex)
