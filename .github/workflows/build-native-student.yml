@@ -48,11 +48,16 @@ jobs:
             foreach ($line in (Get-Content $log)) { Write-Host "::error title=UI regression::$line" }
             throw 'UI regression failure'
           }
+      - name: Prepare unique staging-only exam code
+        shell: pwsh
+        env:
+          STAGING_SERVICE_ROLE: ${{ secrets.STAGING_SERVICE_ROLE }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+        run: ./.github/scripts/prepare-staging-attempt.ps1
       - name: Run native headless logic checks
         env:
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           STAGING_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
-          STAGING_TEST_CODE: ${{ secrets.STAGING_TEST_CODE }}
         shell: pwsh
         run: |
           $exe = (Resolve-Path apps/student-native/publish/JamalsExam.Student.exe).Path
