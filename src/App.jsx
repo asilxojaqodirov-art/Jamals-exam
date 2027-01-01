@@ -13,12 +13,11 @@ import {
 import { connectStudentLiveKit, connectAdminLiveKit, requestOptimalCamAndMic } from './utils/livekitProctor'
 import StaffPanel from './components/StaffPanel'
 
-const DEFAULT_STAFF = [
-  { username: 'rahbar', password: 'jamals123', role: 'Admin', full_name: 'Rahbar (Admin)' },
-  { username: 'proctor', password: 'proctor123', role: 'Proctor', full_name: 'Proctor Nazoratchi' },
-  { username: 'support', password: 'support123', role: 'Support', full_name: 'Academic Support' },
-  { username: 'teacher', password: 'teacher123', role: 'Teacher', full_name: 'Jamal Teacher' },
-]
+// Staff sign in through Supabase Auth; role and full_name come from app_metadata, which only the server can change.
+const STAFF_ROLES = ['Admin', 'Proctor', 'Support', 'Teacher']
+const TEACHERS = [{ name: 'Rahbar (Admin)' }, { name: 'Jamal Teacher' }]
+// The only settings a student page needs; staff pages load the rest after sign-in.
+const PUBLIC_CONFIG = ['SYS:SETTINGS', 'SYS:BANK', 'SYS:TEACHER_GROUPS']
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function genRandomCode() {
@@ -92,11 +91,9 @@ export default function App() {
   const [codes, setCodes] = useState([])
   const [attempts, setAttempts] = useState([])
   const [accommodations, setAccommodations] = useState([])
-  const [codeMetaMap, setCodeMetaMap] = useState({})
   const [customBank, setCustomBank] = useState([])
   const [teacherGroups, setTeacherGroups] = useState({ 'Pre-29': 'Jamal Teacher', 'TEST-1': 'Jamal Teacher' })
   const [auditLogs, setAuditLogs] = useState([])
-  const [staffAccounts, setStaffAccounts] = useState(DEFAULT_STAFF)
   const [settings, setSettings] = useState({ breakMin: 10, cleanupDays: 14, livekitUrl: '', livekitToken: '' })
 
   // Student Flow State: 'landing' | 'validated' | 'check' | 'rules' | 'exam' | 'done'
@@ -174,49 +171,41 @@ export default function App() {
   answersRef.current = answers
   warningsRef.current = warnings
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (asStaff = Boolean(staffUser)) => {
     if (!supabase) return
     try {
-      const [exRes, cdRes, atRes, acRes, prRes] = await Promise.all([
+      const config = supabase.from('profiles').select('username, full_name').eq('role', 'config')
+      const [exRes, prRes, cdRes, atRes, acRes] = await Promise.all([
         supabase.from('exams').select('*').order('id'),
-        supabase.from('exam_codes').select('*').order('created_at', { ascending: false }),
-        supabase.from('attempts').select('*').order('started_at', { ascending: false }).limit(200),
-        supabase.from('accommodations').select('*').order('id', { ascending: false }),
-        supabase.from('profiles').select('*'),
+        asStaff ? config : config.in('username', PUBLIC_CONFIG),
+        ...(asStaff ? [
+          supabase.from('exam_codes').select('*').order('created_at', { ascending: false }),
+          supabase.from('attempts').select('*').order('started_at', { ascending: false }).limit(200),
+          supabase.from('accommodations').select('*').order('id', { ascending: false }),
+        ] : []),
       ])
       if (exRes.data) setExams(exRes.data)
-      if (cdRes.data) setCodes(cdRes.data)
-      if (atRes.data) {
+      if (cdRes?.data) setCodes(cdRes.data)
+      if (atRes?.data) {
         setAttempts(atRes.data)
         setSelectedAttempt((prev) => (prev ? atRes.data.find((x) => x.id === prev.id) || prev : null))
       }
-      if (acRes.data) setAccommodations(acRes.data)
+      if (acRes?.data) setAccommodations(acRes.data)
       if (prRes.data) {
-        const cm = {}
         prRes.data.forEach((p) => {
-          if (p.role === 'code_meta' && p.username?.startsWith('CODE:')) {
-            try { cm[p.username.slice(5)] = JSON.parse(p.full_name) } catch { /* ignore */ }
-          } else if (p.role === 'config' && p.username === 'SYS:SETTINGS') {
-            try { setSettings((s) => ({ ...s, ...JSON.parse(p.full_name) })) } catch { /* ignore */ }
-          } else if (p.role === 'config' && p.username === 'SYS:BANK') {
-            try { setCustomBank(JSON.parse(p.full_name) || []) } catch { /* ignore */ }
-          } else if (p.role === 'config' && p.username === 'SYS:TEACHER_GROUPS') {
-            try { setTeacherGroups(JSON.parse(p.full_name) || {}) } catch { /* ignore */ }
-          } else if (p.role === 'config' && p.username === 'SYS:AUDIT') {
-            try { setAuditLogs(JSON.parse(p.full_name) || []) } catch { /* ignore */ }
-          } else if (p.role === 'config' && p.username === 'SYS:STAFF') {
-            try {
-              const parsed = JSON.parse(p.full_name)
-              if (Array.isArray(parsed) && parsed.length) setStaffAccounts(parsed)
-            } catch { /* ignore */ }
-          }
+          try {
+            const value = JSON.parse(p.full_name)
+            if (p.username === 'SYS:SETTINGS') setSettings((s) => ({ ...s, ...value }))
+            else if (p.username === 'SYS:BANK') setCustomBank(value || [])
+            else if (p.username === 'SYS:TEACHER_GROUPS') setTeacherGroups(value || {})
+            else if (p.username === 'SYS:AUDIT') setAuditLogs(value || [])
+          } catch { /* ignore */ }
         })
-        setCodeMetaMap(cm)
       }
     } catch {
       // silent for students
     }
-  }, [])
+  }, [staffUser])
 
   useEffect(() => {
     loadAll()
@@ -769,7 +758,10 @@ export default function App() {
       if (!row) { setStErr('Kod topilmadi.'); return }
       if (row.is_burned) { setStErr('Kod allaqachon ishlatilgan.'); return }
 
-      const meta = codeMetaMap[c] || {}
+      // Read now, not at page load: the code may have been made after this page was opened.
+      const { data: detail } = await supabase.from('profiles').select('full_name').eq('username', `CODE:${c}`).maybeSingle()
+      if (!detail) { setStErr(GENERIC_STUDENT_ERROR); return }
+      const meta = JSON.parse(detail.full_name)
       const today = new Date().toISOString().slice(0, 10)
       if (meta.date && meta.date !== today) {
         setStErr('Bugungi sana uchun emas.')
@@ -791,6 +783,8 @@ export default function App() {
       })
       setSelectedRosterName(meta.studentName || rosterList[0] || '')
       setStage('validated')
+    } catch {
+      setStErr(GENERIC_STUDENT_ERROR)
     } finally {
       setStBusy(false)
     }
@@ -937,15 +931,22 @@ export default function App() {
   }
 
   // Staff Handlers
-  function handleStaffLogin(e) {
+  async function handleStaffLogin(e) {
     e.preventDefault()
-    const u = loginUser.trim().toLowerCase()
-    const match = staffAccounts.find((s) => s.username.toLowerCase() === u && s.password === loginPass)
-    if (!match) { setLoginErr('Login yoki parol noto‘g‘ri.'); return }
-    setStaffUser(match)
     setLoginErr('')
+    const { data, error } = supabase
+      ? await supabase.auth.signInWithPassword({ email: loginUser.trim(), password: loginPass })
+      : { error: true }
+    const { role, full_name } = data?.user?.app_metadata || {}
+    if (error || !STAFF_ROLES.includes(role)) {
+      if (!error) await supabase.auth.signOut()
+      setLoginErr('Login yoki parol noto‘g‘ri.')
+      return
+    }
+    setLoginPass('')
+    await loadAll(true) // the saved log must be here before the first staff action adds to it
+    setStaffUser({ role, full_name: full_name || data.user.email })
     setView('staff')
-    loadAll()
   }
 
   async function handleGenerateCodes({ date, level, examType, group, teacher, names, count, mode }) {
@@ -953,25 +954,26 @@ export default function App() {
     const matchedExam = exams.find((ex) => ex.level?.toUpperCase() === level.toUpperCase()) || exams[0]
     const examId = matchedExam?.id || 'pre-sat-mid'
     const n = Math.max(1, Math.min(200, Number(count) || 1))
-    const created = []
+    const codes = new Set()
+    while (codes.size < n) codes.add(genRandomCode())
+    const created = [...codes].map((code, i) => ({
+      code,
+      studentName: mode === 'individual' ? (names[i] || `Student ${i + 1}`) : '',
+    }))
+    const roster = mode === 'group' ? names : []
 
-    for (let i = 0; i < n; i++) {
-      const code = genRandomCode()
-      const studentName = mode === 'individual' ? (names[i] || `Student ${i + 1}`) : ''
-      const meta = {
-        date,
-        level,
-        examType,
-        group,
-        teacher,
-        mode,
-        studentName,
-        roster: mode === 'group' ? names : [],
-      }
-      await supabase.from('exam_codes').insert({ code, exam_id: examId, group_name: group, is_burned: false })
-      await supabase.from('profiles').insert({ username: `CODE:${code}`, role: 'code_meta', full_name: JSON.stringify(meta) })
-      created.push({ code, studentName })
-    }
+    // Details first: a code only starts working once everything about it is saved.
+    const { error: metaErr } = await supabase.from('profiles').insert(
+      created.map(({ code, studentName }) => ({
+        username: `CODE:${code}`,
+        role: 'code_meta',
+        full_name: JSON.stringify({ date, level, examType, group, teacher, mode, studentName, roster }),
+      }))
+    )
+    const { error } = metaErr ? { error: metaErr } : await supabase.from('exam_codes').insert(
+      created.map(({ code }) => ({ code, exam_id: examId, group_name: group, is_burned: false }))
+    )
+    if (error) { window.alert('Codes were not saved. Please try again.'); return [] }
     await pushAudit('Generate Codes', `${n} codes for ${group} (${level} ${examType}, ${date})`)
     await loadAll()
     return created
@@ -1033,7 +1035,7 @@ export default function App() {
             <h1 className="serif" style={{ margin: '0 0 6px', fontSize: 28 }}>Staff Login</h1>
             <p className="mut" style={{ margin: '0 0 16px' }}>Admin / Proctor / Support / Teacher</p>
             <form onSubmit={handleStaffLogin} style={{ display: 'grid', gap: 10 }}>
-              <input placeholder="Username (rahbar / proctor / support / teacher)" value={loginUser} onChange={(e) => setLoginUser(e.target.value)} />
+              <input type="email" autoComplete="username" placeholder="Email" value={loginUser} onChange={(e) => setLoginUser(e.target.value)} />
               <input type="password" placeholder="Password" value={loginPass} onChange={(e) => setLoginPass(e.target.value)} />
               {loginErr && <div className="alert alert-error">{loginErr}</div>}
               <button className="btn btn-full" type="submit">Kirish</button>
@@ -1046,13 +1048,13 @@ export default function App() {
       {view === 'staff' && staffUser && (
         <StaffPanel
           staffUser={staffUser}
-          onLogout={() => { setStaffUser(null); setView('student') }}
+          onLogout={() => { supabase.auth.signOut(); setStaffUser(null); setView('student') }}
           attempts={attempts}
           codes={codes}
           exams={exams}
           accommodations={accommodations}
           roster={[]}
-          teachers={staffAccounts.filter((s) => s.role === 'Teacher' || s.role === 'Admin').map((s) => ({ name: s.full_name }))}
+          teachers={TEACHERS}
           teacherGroups={teacherGroups}
           customBank={customBank}
           auditLogs={auditLogs}
@@ -1177,11 +1179,11 @@ export default function App() {
             await saveSysConfig('SYS:SETTINGS', next)
             await pushAudit('Update Settings', `Break ${next.breakMin}m, Cleanup ${next.cleanupDays}d`)
           }}
-          onSaveStaffPassword={async (roleKey, newPw) => {
-            const next = staffAccounts.map((s) => (s.role.toLowerCase() === roleKey ? { ...s, password: newPw } : s))
-            setStaffAccounts(next)
-            await saveSysConfig('SYS:STAFF', next)
-            await pushAudit('Change Password', roleKey)
+          onSaveStaffPassword={async (password) => {
+            const { error } = await supabase.auth.updateUser({ password })
+            if (error) { window.alert('Password was not changed: ' + error.message); return }
+            window.alert('Password changed.')
+            await pushAudit('Change Password', staffUser.full_name)
           }}
           onExportCsv={exportResultsCsv}
         />
