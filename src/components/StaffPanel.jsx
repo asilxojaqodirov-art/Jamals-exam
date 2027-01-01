@@ -123,6 +123,7 @@ export default function StaffPanel({
   const [codeCount, setCodeCount] = useState(13)
   const [codeMode, setCodeMode] = useState('individual') // 'individual' | 'group'
   const [justGenerated, setJustGenerated] = useState([])
+  const [generating, setGenerating] = useState(false)
 
   // Admin-only Accommodation state (NO free text)
   const [accStudent, setAccStudent] = useState('')
@@ -179,7 +180,6 @@ export default function StaffPanel({
   const [cleanupDaysDraft, setCleanupDaysDraft] = useState(settings.cleanupDays || 14)
   const [lkUrlDraft, setLkUrlDraft] = useState(settings.livekitUrl || '')
   const [lkTokenDraft, setLkTokenDraft] = useState(settings.livekitToken || '')
-  const [pwUser, setPwUser] = useState('admin')
   const [pwNew, setPwNew] = useState('')
 
   const visibleAttempts = useMemo(() => {
@@ -388,19 +388,25 @@ export default function StaffPanel({
           <button
             className="btn"
             style={{ marginTop: 12 }}
+            disabled={generating}
             onClick={async () => {
+              setGenerating(true)
               const names = rosterInput.split('\n').map((s) => s.trim()).filter(Boolean)
-              const created = await onGenerateCodes({
-                date: exDate,
-                level: exLevel,
-                examType: exType,
-                group: exGroup.trim(),
-                teacher: exTeacher,
-                names,
-                count: codeCount,
-                mode: codeMode,
-              })
-              if (created?.length) setJustGenerated(created)
+              try {
+                const created = await onGenerateCodes({
+                  date: exDate,
+                  level: exLevel,
+                  examType: exType,
+                  group: exGroup.trim(),
+                  teacher: exTeacher,
+                  names,
+                  count: codeCount,
+                  mode: codeMode,
+                })
+                if (created?.length) setJustGenerated(created)
+              } finally {
+                setGenerating(false)
+              }
             }}
           >
             Generate {codeCount} Codes
@@ -1014,14 +1020,8 @@ export default function StaffPanel({
             <div className="subcard" style={{ marginTop: 8 }}>
               <b>Parolni o‘zgartirish</b>
               <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <select style={{ width: 'auto' }} value={pwUser} onChange={(e) => setPwUser(e.target.value)}>
-                  <option value="admin">rahbar (Admin)</option>
-                  <option value="proctor">proctor (Proctor)</option>
-                  <option value="support">support (Support)</option>
-                  <option value="teacher">teacher (Teacher)</option>
-                </select>
                 <input type="password" placeholder="Yangi parol" value={pwNew} onChange={(e) => setPwNew(e.target.value)} />
-                <button className="btn btn-sm" onClick={() => { if (pwNew.trim()) { onSaveStaffPassword(pwUser, pwNew.trim()); setPwNew('') } }}>Saqlash</button>
+                <button className="btn btn-sm" onClick={() => { if (pwNew.trim()) { onSaveStaffPassword(pwNew.trim()); setPwNew('') } }}>Saqlash</button>
               </div>
             </div>
           </div>

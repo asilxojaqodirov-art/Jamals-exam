@@ -8,5 +8,6 @@ const FALLBACK_KEY =
 const url = (import.meta.env.VITE_SUPABASE_URL || FALLBACK_URL).trim()
 const key = (import.meta.env.VITE_SUPABASE_ANON_KEY || FALLBACK_KEY).trim()
 
-export const supabase = url && key ? createClient(url, key) : null
+// Staff sign in again after a reload, so a shared exam computer never keeps a staff session.
+export const supabase = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null
 export const GENERIC_STUDENT_ERROR = 'Xatolik yuz berdi, proktorga murojaat qiling'
